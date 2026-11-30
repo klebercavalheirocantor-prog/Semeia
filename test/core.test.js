@@ -1428,7 +1428,8 @@ test('respostas prontas com a tabela do número e "Traduzir para português" na 
   const fid = Number(run("insert into flows(name, trigger, trigger_config, active, graph, created_at, updated_at) values('PY tabelas', 'ad_click', ?, 1, ?, 0, 0)",
     JSON.stringify({ channel_id: ch.id }), graph([{ name: 'StarFire 6000 (USD)', file_id: usd }])).lastInsertRowid);
   const tables = (await call('admin', 'GET', `/api/conversations/${conv.id}/tables`)).body;
-  assert.deepEqual(tables, [{ name: 'StarFire 6000 (USD)', file_id: usd }]);
+  assert.deepEqual(tables.map(({ name, file_id }) => ({ name, file_id })), [{ name: 'StarFire 6000 (USD)', file_id: usd }]);
+  assert.match(tables[0].caption, /planos que eu tenho disponíveis/); // número com tradução: legenda em português (sai traduzida)
   run('update flows set active = 0 where id = ?', fid);
 
   // mandar a tabela (imagem já salva), sem subir de novo; sem texto não chama a IA
