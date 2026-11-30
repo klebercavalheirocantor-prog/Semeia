@@ -8,7 +8,7 @@ import { subscribe, emit } from './bus.js';
 import { httpError, logEvent, setTags, getTags, setFields, getFields, setPoints, createContact, createLead, firstStage, openLeadOf, brandKey, firstPipelineOf, setOptOut } from './crm.js';
 import { verifySignature, parseWebhook, sendMessage, testChannel, saveFile, listTemplates, createTemplate, renderTemplate, templateVars, templateSupported, templateHeaderMedia } from './meta.js';
 import { parseVcf, parseCsv, importContacts } from './importer.js';
-import { handleWebhookItems, adNameParts, AD_TAG } from './inbound.js';
+import { handleWebhookItems, adNameParts, AD_TAG, paisDoNumero } from './inbound.js';
 import { sendTemplateTo, sendEmail, contactFromUnsubToken, fillVars } from './outbound.js';
 import { audienceCount, campaignStats, startCampaign, pauseCampaign } from './campaigns.js';
 import { dashboard } from './dashboard.js';
@@ -260,7 +260,8 @@ app.get('/api/price-tables', (req, res) => res.json(getSetting(brandKey('price_t
 app.put('/api/price-tables', (req, res) => {
   admin(req);
   const list = (Array.isArray(req.body) ? req.body : []).slice(0, 40)
-    .map((t) => ({ name: String(t?.name || '').trim().slice(0, 60), file_id: Number(t?.file_id) || 0, channel_id: Number(t?.channel_id) || null }))
+    .map((t) => ({ name: String(t?.name || '').trim().slice(0, 60), file_id: Number(t?.file_id) || 0, channel_id: Number(t?.channel_id) || null,
+      lang: ['pt', 'es'].includes(t?.lang) ? t.lang : '' })) // lang: só aparece em conversa nessa língua (vazio: todas)
     .filter((t) => t.name && t.file_id && one('select 1 from files where id = ?', t.file_id));
   setSetting(brandKey('price_tables', req.brand), list);
   res.json(list);
@@ -1014,10 +1015,16 @@ app.get('/api/conversations', (req, res) => {
 });
 
 // Tabelas de preço que os fluxos ligados usam naquele número (as do Paraguai, em dólar, para o canal dele): aparecem nas respostas prontas.
+// Língua da conversa: número com tradução para espanhol, ou cliente do Paraguai/Argentina, é espanhol.
+const TABLE_CAPTION = { pt: 'Esses são os planos que eu tenho disponíveis.', es: 'Estos son los planes que tengo disponibles.' };
 app.get('/api/conversations/:id/tables', (req, res) => {
   const c = loadConv(req, Number(req.params.id));
-  const ch = one('select id, kind, brand_id from channels where id = ?', c.channel_id);
+  const ch = one('select id, kind, brand_id, config from channels where id = ?', c.channel_id);
   if (ch.kind !== 'whatsapp') return res.json([]);
+  const traduz = JSON.parse(ch.config || '{}').translate_to;
+  const lang = traduz === 'es' || paisDoNumero(c.external_id) ? 'es' : 'pt';
+  // legenda que já vai junto da tabela (dá para mudar antes de enviar); número com tradução: escreve em português
+  const caption = TABLE_CAPTION[traduz ? 'pt' : lang];
   const flows = all('select graph, trigger_config from flows where active = 1 and brand_id = ? order by id', ch.brand_id)
     .map((f) => ({ graph: JSON.parse(f.graph), tc: JSON.parse(f.trigger_config || '{}') }));
   const own = flows.filter((f) => Number(f.tc.channel_id) === ch.id);
@@ -1025,11 +1032,13 @@ app.get('/api/conversations/:id/tables', (req, res) => {
   const seen = new Map();
   // Tabelas só de uso manual (o robô não manda): ficam nas respostas prontas para a equipe enviar.
   for (const it of getSetting(brandKey('price_tables', ch.brand_id), [])) {
-    if (it.file_id && it.name && (!it.channel_id || Number(it.channel_id) === ch.id) && !seen.has(it.name)) seen.set(it.name, { name: it.name, file_id: it.file_id });
+    if (it.file_id && it.name && (!it.channel_id || Number(it.channel_id) === ch.id) && (!it.lang || it.lang === lang) && !seen.has(it.name)) {
+      seen.set(it.name, { name: it.name, file_id: it.file_id, caption });
+    }
   }
   for (const f of pick) for (const n of f.graph.nodes || []) {
     if (n.type !== 'ai_agent' && n.type !== 'catalog') continue;
-    for (const it of n.data?.items || []) if (it.file_id && it.name && !seen.has(it.name)) seen.set(it.name, { name: it.name, file_id: it.file_id });
+    for (const it of n.data?.items || []) if (it.file_id && it.name && !seen.has(it.name)) seen.set(it.name, { name: it.name, file_id: it.file_id, caption });
   }
   res.json([...seen.values()]);
 });

@@ -452,7 +452,7 @@ export function Composer({ entity, entityId, conversations = [], disabled, onSen
           ${quick.map((r) => html`<button role="menuitem" class="btn ghost" onClick=${() => useQuick(r)} title=${(trTo === 'es' && r.es) || r.pt || r.es}>
             <strong>${r.title}</strong><span class="xs muted ellipsis">${(trTo === 'es' && r.es) || r.pt || r.es}</span></button>`)}
           ${tables.length > 0 && html`<div class="xs muted" style="padding:6px 8px 2px">Tabelas de preço</div>
-            ${tables.map((t) => html`<button role="menuitem" class="btn ghost" onClick=${() => { setAttach(t); setQuickOpen(false); }}><strong>🖼 ${t.name}</strong></button>`)}`}
+            ${tables.map((t) => html`<button role="menuitem" class="btn ghost" onClick=${() => { setAttach(t); setQuickOpen(false); if (t.caption && !text.trim()) setText(t.caption); }}><strong>🖼 ${t.name}</strong></button>`)}`}
           ${B().user.is_admin && html`<a class="xs" href="#/settings/quick" style="padding:4px 8px">Editar respostas prontas</a>`}
         </div>`}</span>`}
       <textarea class="wa-text" rows="1" aria-label="Mensagem" disabled=${conv?.status === 'closed'}

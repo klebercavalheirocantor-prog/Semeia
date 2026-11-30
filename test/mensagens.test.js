@@ -92,3 +92,16 @@ test('não mexe em mensagem do cliente nem em mensagem antiga', async () => {
   assert.equal(r.status, 400);
   assert.match(r.body.error, /2 dias/);
 });
+
+test('tabelas das respostas prontas: só as da língua do cliente, com a legenda pronta', async () => {
+  const f = Number(db.inAccount(1, () => db.run("insert into files(name, mime, size, path, created_at) values('t.png', 'image/png', 1, 't.png', ?)", Date.now()).lastInsertRowid));
+  assert.equal((await call('PUT', '/api/price-tables', [{ name: 'Sinal R$', file_id: f, lang: 'pt' }, { name: 'Sinal USD', file_id: f, lang: 'es' }, { name: 'Geral', file_id: f }])).status, 200);
+  const br = (await call('GET', `/api/conversations/${conv}/tables`)).body;
+  assert.deepEqual(br.map((t) => t.name), ['Sinal R$', 'Geral']);
+  assert.equal(br[0].caption, 'Esses são os planos que eu tenho disponíveis.');
+  const contact = q('select contact_id c from conversations where id = ?', conv).c;
+  const py = Number(db.inAccount(1, () => db.run("insert into conversations(channel_id, contact_id, external_id, last_message_at, created_at) values(?, ?, '595981123456', ?, ?)", canal, contact, Date.now(), Date.now()).lastInsertRowid));
+  const es = (await call('GET', `/api/conversations/${py}/tables`)).body;
+  assert.deepEqual(es.map((t) => t.name), ['Sinal USD', 'Geral']);
+  assert.equal(es[0].caption, 'Estos son los planes que tengo disponibles.');
+});
