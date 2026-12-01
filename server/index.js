@@ -90,7 +90,9 @@ function startJobs() {
   // Vendas fechadas vão para o Facebook (API de Conversões) a cada 15 min, nas empresas que configuraram.
   setTimeout(() => eachAccount(tickCapi, 'vendas para o Facebook'), 60e3);
   setInterval(() => eachAccount(tickCapi, 'vendas para o Facebook'), 15 * 60e3);
-  eachAccount(bootWeb, 'whatsapp web'); // reconecta o WhatsApp Web que já leu o QR code
+  // Reconecta o WhatsApp Web que já leu o QR code. Espera o servidor antigo sair (na atualização os dois ficam no ar
+  // por alguns segundos, e dois servidores com o mesmo login fazem o WhatsApp derrubar o aparelho).
+  setTimeout(() => eachAccount(bootWeb, 'whatsapp web'), Number(process.env.WA_BOOT_DELAY_MS ?? 25e3));
 }
 
 const PORT = Number(process.env.PORT || 3000);

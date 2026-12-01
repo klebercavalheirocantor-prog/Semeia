@@ -80,18 +80,15 @@ async function alertAdmin(text) {
 function retryLater(channel, why) {
   const n = (failures.get(key(channel.id)) || 0) + 1;
   failures.set(key(channel.id), n);
-  if (n > 3) {
-    failures.delete(key(channel.id));
-    console.error(`whatsapp web: ${why}; 4 falhas seguidas, apago a sessão e gero QR novo`);
-    stopWeb(channel.id, { logout: true }).then(() => startWeb(channel)).catch((e) => console.error('whatsapp web', e.message));
-    alertAdmin('O WhatsApp do Fechaê não conseguiu reconectar sozinho e pede um QR code novo.');
-    return;
-  }
-  console.error(`whatsapp web: ${why}; tento de novo em ${n} min`);
+  // Antes, na 4ª falha seguida o CRM apagava o login e pedia QR novo: uma queda de internet virava "desconectou".
+  // Agora só o WhatsApp tira o aparelho (motivo 401); falha de rede fica tentando de novo, até de 10 em 10 min.
+  if (n === 4) alertAdmin('O WhatsApp do Fechaê está com dificuldade para reconectar. Ele continua tentando sozinho.');
+  const min = Math.min(10, n);
+  console.error(`whatsapp web: ${why}; tento de novo em ${min} min`);
   setTimeout(() => {
     const cur = sess(channel.id);
     if (cur && ['error', 'off'].includes(cur.state)) startWeb(channel).catch((e) => console.error('whatsapp web', e.message));
-  }, n * 60e3).unref();
+  }, min * 60e3).unref();
 }
 
 export const isWeb = (channel) => { try { return JSON.parse(channel.config).mode === 'web'; } catch { return false; } };
