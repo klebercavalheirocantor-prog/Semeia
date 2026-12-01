@@ -123,6 +123,13 @@ export class Client extends EventEmitter {
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', (u) => this.onConnection(sock, u));
     sock.ev.on('messages.upsert', (u) => this.onUpsert(sock, u));
+    // Ao ler o QR de novo, o WhatsApp manda o histórico recente: o que chegou enquanto o número estava desconectado
+    // (últimas 24 h) entra no CRM como se tivesse acabado de chegar. O que já está no CRM é ignorado (mesmo id).
+    sock.ev.on('messaging-history.set', ({ messages = [] } = {}) => {
+      const ts = (m) => Number(m.messageTimestamp?.low ?? m.messageTimestamp ?? 0);
+      const recent = messages.filter((m) => Date.now() / 1000 - ts(m) < 24 * 3600).sort((a, b) => ts(a) - ts(b));
+      if (recent.length) this.onUpsert(sock, { messages: recent, type: 'append' });
+    });
     sock.ev.on('messages.update', (ups) => {
       const read = new Set();
       for (const x of ups || []) {

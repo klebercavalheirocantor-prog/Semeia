@@ -97,6 +97,14 @@ test('motor sem navegador: QR, conecta, recebe, responde, status, cai e volta so
     { key: { remoteJid: '5567988886666@s.whatsapp.net', id: 'N1', fromMe: false }, messageTimestamp: now() - 60, message: { conversation: 'quanto custa?' } },
     { key: { remoteJid: '5567988886666@s.whatsapp.net', id: 'N2', fromMe: true }, messageTimestamp: now() - 30, message: { conversation: 'Bom dia, aqui é o Kleber' } }] });
   assert.equal(ev.msg.at(-1)._noFlow, true);
+
+  // QR lido de novo: o histórico recente (o que chegou com o número desconectado) entra; o antigo não
+  const antes = ev.msg.length;
+  s.ev.emit('messaging-history.set', { messages: [
+    { key: { remoteJid: '5567988887777@s.whatsapp.net', id: 'H2', fromMe: false }, messageTimestamp: now() - 600, message: { conversation: 'segunda' } },
+    { key: { remoteJid: '5567988887777@s.whatsapp.net', id: 'H1', fromMe: false }, messageTimestamp: now() - 3600, message: { conversation: 'primeira' } },
+    { key: { remoteJid: '5567988887777@s.whatsapp.net', id: 'HOLD', fromMe: false }, messageTimestamp: now() - 2 * 86400, message: { conversation: 'velha' } }] });
+  assert.deepEqual(ev.msg.slice(antes).map((m) => m.body), ['primeira', 'segunda']);
   assert.deepEqual([ev.own.at(-1).from, ev.own.at(-1).to, ev.own.at(-1).fromMe], ['556799746861@c.us', '5567988886666@c.us', true]);
   assert.equal(m1._noFlow, false);
 
