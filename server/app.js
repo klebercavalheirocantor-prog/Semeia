@@ -23,7 +23,7 @@ import { toVoice } from './voice.js';
 import { config as resumoConfig, texto as resumoTexto, enviar as enviarResumo, FUSOS as RESUMO_FUSOS, local as resumoLocal } from './resumo.js';
 import { mountMcp, newLink, revokeLink, linkInfo } from './mcp.js';
 import { PLANS, TRIAL_DAYS, signupOpen, canUse, limits, billingInfo, startTrial, checkout, syncSubscription, cancel, logAccess, hasFeature, planFor, FEATURE_NAMES } from './billing.js';
-import { isWeb, startWeb, stopWeb, webStatus, refreshStaleQr, engineOf, ENGINES, markReadWeb, changeWeb, saveAgendaWeb } from './waweb.js';
+import { isWeb, startWeb, stopWeb, webStatus, refreshStaleQr, engineOf, ENGINES, markReadWeb, changeWeb, saveAgendaWeb, quedas } from './waweb.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 export const app = express();
@@ -1345,7 +1345,7 @@ app.post('/api/waweb', async (req, res) => {
   } else if (ch.status === 'disabled') { run("update channels set status = 'active' where id = ?", ch.id); ch.status = 'active'; emit('config'); }
   res.json({ id: ch.id, ...(await startWeb(ch)) });
 });
-app.get('/api/waweb/:id', (req, res) => { admin(req); refreshStaleQr(Number(req.params.id)); res.json(webStatus(Number(req.params.id))); });
+app.get('/api/waweb/:id', (req, res) => { admin(req); refreshStaleQr(Number(req.params.id)); res.json({ ...webStatus(Number(req.params.id)), quedas: quedas(Number(req.params.id)) }); });
 // Reabre só o WhatsApp (sem sair da conta e sem reiniciar o servidor): para destravar e para testar se o login guardado volta.
 app.post('/api/waweb/:id/restart', async (req, res) => {
   admin(req);

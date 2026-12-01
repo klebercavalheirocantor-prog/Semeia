@@ -160,6 +160,7 @@ export class Client extends EventEmitter {
     const code = u.lastDisconnect?.error?.output?.statusCode;
     const R = B.DisconnectReason || {};
     console.log(`whatsapp (motor): conexão fechou (código ${code ?? '?'}: ${String(u.lastDisconnect?.error?.message || '').slice(0, 120)})`);
+    this.emit('closed', code ?? null, String(u.lastDisconnect?.error?.message || '').slice(0, 120));
     if (code === R.loggedOut || code === R.badSession) {
       // O celular desconectou o aparelho (ou o login guardado não vale mais): apaga e mostra QR novo.
       try { fs.rmSync(this.auth.dir, { recursive: true, force: true }); } catch {}
