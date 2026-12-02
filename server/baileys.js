@@ -153,6 +153,7 @@ export class Client extends EventEmitter {
     if (u.qr) this.emit('qr', u.qr);
     if (u.connection === 'open') {
       this.retries = 0;
+      this.badSessions = 0;
       this.info = { wid: { user: userOf(sock.user?.id) } };
       this.emit('ready');
     }
@@ -161,6 +162,12 @@ export class Client extends EventEmitter {
     const R = B.DisconnectReason || {};
     console.log(`whatsapp (motor): conexão fechou (código ${code ?? '?'}: ${String(u.lastDisconnect?.error?.message || '').slice(0, 120)})`);
     this.emit('closed', code ?? null, String(u.lastDisconnect?.error?.message || '').slice(0, 120));
+    // 500 ("sessão ruim") aparece também quando o próprio WhatsApp está instável: antes apagava o login na hora e o número
+    // pedia QR de novo. Agora só apaga se repetir 3 vezes seguidas sem conseguir abrir; até lá reconecta com o mesmo login.
+    if (code === R.badSession && (this.badSessions = (this.badSessions || 0) + 1) < 3) {
+      setTimeout(() => { if (!this.closed) this.connect().catch((e) => this.emit('disconnected', e.message)); }, 15e3 * this.badSessions).unref?.();
+      return;
+    }
     if (code === R.loggedOut || code === R.badSession) {
       // O celular desconectou o aparelho (ou o login guardado não vale mais): apaga e mostra QR novo.
       try { fs.rmSync(this.auth.dir, { recursive: true, force: true }); } catch {}
