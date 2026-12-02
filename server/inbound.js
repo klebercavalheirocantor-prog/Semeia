@@ -134,7 +134,7 @@ export function adNameParts(name, phone, brandId = 1, ad = null, prefixo = null)
   let base = String(name || '').replace(/^Cliente (WhatsApp|Instagram|Messenger)$/, '').trim();
   if (!prefix) return { first: '', last: base || String(phone || '').replace(/@.*/, '') };
   // tira prefixo e sigla que já estejam no nome (refazer não duplica)
-  const conhecidos = [prefix, ...(pf.prefixosPorAnuncio || []).map((x) => x.prefixo), pf.prefixoAnuncio, ...(pf.prefixosAntigos || [])].filter(Boolean).sort((a, b) => b.length - a.length);
+  const conhecidos = [prefix, ...(pf.prefixosPorAnuncio || []).map((x) => x.prefixo), pf.prefixoAnuncio, ...(pf.prefixosAntigos || []), ...(pf.prefixosAntigosRecentes || [])].filter(Boolean).sort((a, b) => b.length - a.length);
   const p = conhecidos.find((x) => base.toLowerCase().startsWith(`${x.toLowerCase()} `) || base.toLowerCase() === x.toLowerCase());
   if (p) base = base.slice(p.length).trim();
   base = base.replace(/^(PY|AR|BR)\b\s*/, '').trim() || String(phone || '').replace(/@.*/, '');

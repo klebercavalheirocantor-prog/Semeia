@@ -11,7 +11,7 @@ process.env.AI_REPLY_DELAY = '0'; // nos testes a IA responde sem a pausa de "di
 const { app } = await import('../server/app.js');
 const { normPhone } = await import('../server/crm.js');
 const { setSetting, getSetting, one, run, all } = await import('../server/db.js');
-setSetting('perfil', 'agrovox'); // estes testes são o Semeia da AgroVox (tabelas, prefixo "Agro", respostas prontas)
+setSetting('perfil', 'agrovox'); // estes testes são o Semeia da AgroVox (tabelas, prefixo "Agro N", respostas prontas)
 
 // Finge a Graph API da Meta; o resto passa direto.
 const realFetch = globalThis.fetch;
@@ -1026,12 +1026,12 @@ test('anúncio clique-para-WhatsApp: lead com origem, etiqueta e nota do anúnci
   c.emit('message', msg('556798880001@c.us', 'Olá! Quero saber mais.', 'ad-1', AD));
   await wait(30); await flush();
   const conv = one("select * from conversations where external_id = '556798880001'");
-  assert.equal(one('select name from contacts where id = ?', conv.contact_id).name, 'Agro João Produtor');
+  assert.equal(one('select name from contacts where id = ?', conv.contact_id).name, 'Agro N João Produtor');
   // anúncio entra direto em "Primeiro contato", com responsável (sem aceitar/recusar)
   const adLead = one('select l.responsible_id, s.kind from leads l join stages s on s.id = l.stage_id where l.id = ?', conv.lead_id);
   assert.equal(adLead.kind, 'normal');
   assert.ok(adLead.responsible_id);
-  assert.deepEqual(c.saved?.at(-1), ['556798880001', 'Agro', 'João Produtor', true]);
+  assert.deepEqual(c.saved?.at(-1), ['556798880001', 'Agro N', 'João Produtor', true]);
   const tags = all("select t.name from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ?", conv.contact_id).map((t) => t.name);
   assert.ok(tags.includes('Veio do anúncio'));
   assert.equal(JSON.parse(one("select data from events where entity = 'lead' and entity_id = ? and type = 'lead_added'", conv.lead_id).data).source, 'anuncio');
@@ -1063,14 +1063,18 @@ test('anúncio clique-para-WhatsApp: lead com origem, etiqueta e nota do anúnci
   assert.ok(redo.renomeados >= 1 && redo.agenda >= 1);
   assert.equal(one('select name from contacts where id = ?', py.contact_id).name, 'Agro Piloto PY João Produtor');
   assert.ok(c.saved.some((a) => a[0] === '595981000001' && a[1] === 'Agro Piloto PY' && a[2] === 'João Produtor'));
-  assert.equal(one('select name from contacts where id = ?', conv.contact_id).name, 'Agro João Produtor', 'número do Brasil não leva sigla');
+  assert.equal(one('select name from contacts where id = ?', conv.contact_id).name, 'Agro N João Produtor', 'número do Brasil não leva sigla');
+  // quem chegou nas horas em que valia "Agro <nome>": refazer os do anúncio corrige para "Agro N <nome>"
+  run('update contacts set name = ? where id = ?', 'Agro João Produtor', conv.contact_id);
+  await call('admin', 'POST', '/api/admin/agenda-anuncios', { dias: 1 });
+  assert.equal(one('select name from contacts where id = ?', conv.contact_id).name, 'Agro N João Produtor');
   // quem foi salvo com o nome antigo "Agro Sinal ...": refazer todos tira o "Sinal" no CRM e na agenda
   run('update contacts set name = ? where id = ?', 'Agro Sinal João Produtor', conv.contact_id);
   const todos = (await call('admin', 'POST', '/api/admin/agenda-anuncios', { todos: true })).body;
   assert.ok(todos.emSegundoPlano && todos.contatos >= 2);
   await wait(1200);
-  assert.equal(one('select name from contacts where id = ?', conv.contact_id).name, 'Agro João Produtor');
-  assert.ok(c.saved.some((a) => a[0] === '556798880001' && a[1] === 'Agro' && a[2] === 'João Produtor'));
+  assert.equal(one('select name from contacts where id = ?', conv.contact_id).name, 'Agro N João Produtor');
+  assert.ok(c.saved.some((a) => a[0] === '556798880001' && a[1] === 'Agro N' && a[2] === 'João Produtor'));
   assert.equal(one('select name from contacts where id = ?', py.contact_id).name, 'Agro Piloto PY João Produtor', 'piloto continua');
 
   // CRM estava fechado: ao reconectar, puxa quem escreveu nesse meio tempo (grupo e mensagem velha ficam de fora)
@@ -1553,14 +1557,14 @@ test('marca de outro ramo (ex.: KC First Class ao lado da AgroVox) não herda an
   const { perfil } = await import('../server/perfil.js');
   const { adContactName } = await import('../server/inbound.js');
   const id = (await call('admin', 'POST', '/api/brands', { name: 'KC First Class' })).body.id;
-  assert.equal(perfil(1).prefixoAnuncio, 'Agro');
+  assert.equal(perfil(1).prefixoAnuncio, 'Agro N');
   assert.equal(perfil(id).prefixoAnuncio, '');
   assert.doesNotMatch(perfil(id).agente.objetivo, /antena/i);
   assert.equal(adContactName('Maria Souza', '5511999990000', id), 'Maria Souza');
-  assert.equal(adContactName('Maria Souza', '5511999990000', 1), 'Agro Maria Souza');
-  assert.equal(adContactName('Agro Sinal Maria Souza', '5511999990000', 1), 'Agro Maria Souza'); // nome antigo não duplica
-  assert.equal(adContactName('Juan', '595981123456', 1), 'Agro PY Juan');
-  assert.equal(adContactName('Pedro', '5493512345678', 1), 'Agro AR Pedro');
+  assert.equal(adContactName('Maria Souza', '5511999990000', 1), 'Agro N Maria Souza');
+  assert.equal(adContactName('Agro Sinal Maria Souza', '5511999990000', 1), 'Agro N Maria Souza'); // nome antigo não duplica
+  assert.equal(adContactName('Juan', '595981123456', 1), 'Agro N PY Juan');
+  assert.equal(adContactName('Pedro', '5493512345678', 1), 'Agro N AR Pedro');
   assert.equal(adContactName('Juan', '595981123456', id), 'Juan'); // outro ramo: sem prefixo nem sigla
   const me = (await call('admin', 'GET', '/api/me', null, { 'x-brand': String(id) })).body;
   assert.equal(me.brand, id);

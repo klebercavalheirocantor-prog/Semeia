@@ -1068,7 +1068,7 @@ async function refazerAgenda(rows, todos) {
     if (vistos.has(r.id)) continue;
     vistos.add(r.id);
     const pf = perfil(r.brand_id);
-    const antigos = pf.prefixosAntigos || [];
+    const antigos = [...(pf.prefixosAntigos || []), ...(todos ? [] : pf.prefixosAntigosRecentes || [])]; // "Agro" sozinho só em quem veio de anúncio
     const achado = [...(pf.prefixosPorAnuncio || []).map((x) => x.prefixo), pf.prefixoAnuncio, ...antigos].filter(Boolean)
       .sort((a, b) => b.length - a.length).find((x) => `${r.name} `.toLowerCase().startsWith(`${x.toLowerCase()} `));
     if (!achado) continue; // nome mudado à mão: não mexe

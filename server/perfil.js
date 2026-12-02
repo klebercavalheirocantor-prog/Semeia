@@ -77,10 +77,11 @@ Vá direto ao ponto: não explique o produto nem como funciona a não ser que o 
   // vai junto da base de conhecimento salva nos Ajustes (se ela ainda não tiver esse texto)
   conhecimentoExtra: PILOTO,
   prefixosPorAnuncio: [{ re: /fj\s*dynamics|base\s*rtk/i, prefixo: 'Agro Piloto' }],
-  prefixoAnuncio: 'Agro', // era "Agro Sinal" até 02/12/2026 (pedido do Kleber: tirar o "Sinal")
-  prefixosAntigos: ['Agro Sinal'], // nomes antigos que viram o prefixo atual ao refazer a agenda
+  prefixoAnuncio: 'Agro N', // era "Agro Sinal" até 02/12/2026 (pedido do Kleber: "Agro N <nome>")
+  prefixosAntigos: ['Agro Sinal'],
+  prefixosAntigosRecentes: ['Agro'], // "Agro <nome>" valeu só algumas horas em 02/12: corrigido só em quem veio de anúncio // nomes antigos que viram o prefixo atual ao refazer a agenda
   paisNoNome: true, // número do Paraguai/Argentina leva PY/AR depois do prefixo ("Agro Piloto PY Juan")
-  prefixosNome: ['agro sinal', 'agro revenda sinal', 'agro piloto', 'agro', 'atualize'],
+  prefixosNome: ['agro sinal', 'agro revenda sinal', 'agro piloto', 'agro n', 'agro', 'atualize'],
   respostasProntas: [
     { title: 'Site', pt: 'Conheça a AgroVox: https://www.agro-vox.com 🌱', es: 'Conozca AgroVox: https://www.agro-vox.com 🌱' },
     { title: 'Pagamento no cartão', pt: 'O pagamento pode ser feito no cartão de crédito. 💳', es: 'El pago se puede hacer con tarjeta de crédito. 💳' },
