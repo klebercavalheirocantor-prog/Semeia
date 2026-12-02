@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
-import { one, all, run, now, tx, getSetting, setSetting, createPipeline, createBrandPipeline, uploadDir, accountDir, inAccount, accountIds, accountId, createAccount } from './db.js';
+import { one, all, run, now, tx, getSetting, setSetting, createPipeline, createBrandPipeline, uploadDir, accountDir, inAccount, accountIds, accountId, createAccount, bound } from './db.js';
 import { hashPassword, checkPassword, createSession, cookieFor, loadUser, sessionOf, scope, can } from './auth.js';
 import { mountMigrate } from './migrate.js';
 import { subscribe, emit } from './bus.js';
@@ -1058,34 +1058,55 @@ app.post('/api/messages/:id/translate', async (req, res) => {
   res.json({ text });
 });
 
-// Refaz o nome dos contatos que vieram de anúncio nos últimos dias ("Agro Piloto PY Juan") no CRM e na agenda do celular.
-app.post('/api/admin/agenda-anuncios', async (req, res) => {
-  admin(req);
-  const dias = Math.min(60, Math.max(1, Number(req.body?.dias) || 7));
-  const rows = all(`select distinct ct.id, ct.name, cv.external_id phone, cv.channel_id, cv.lead_id, ch.brand_id from contacts ct
-    join entity_tags et on et.entity = 'contact' and et.entity_id = ct.id join tags t on t.id = et.tag_id and t.name = ?
-    join conversations cv on cv.contact_id = ct.id join channels ch on ch.id = cv.channel_id
-    where ch.kind = 'whatsapp' and ct.deleted_at is null and ct.created_at >= ?`, AD_TAG, now() - dias * 864e5);
+// Refaz o nome dos contatos que vieram de anúncio ("Agro Piloto PY Juan") no CRM e na agenda do celular.
+// todos: true -> todos os contatos com nome de anúncio, de qualquer data (ex.: trocar "Agro Sinal" por "Agro"); roda em
+// segundo plano e só regrava na agenda quem mudou de nome.
+async function refazerAgenda(rows, todos) {
   let renomeados = 0, agenda = 0;
+  const vistos = new Set();
   for (const r of rows) {
+    if (vistos.has(r.id)) continue;
+    vistos.add(r.id);
     const pf = perfil(r.brand_id);
-    const prefixo = [...(pf.prefixosPorAnuncio || []).map((x) => x.prefixo), pf.prefixoAnuncio].filter(Boolean)
-      .sort((a, b) => b.length - a.length).find((x) => r.name.toLowerCase().startsWith(x.toLowerCase()));
-    if (!prefixo) continue; // nome mudado à mão: não mexe
+    const antigos = pf.prefixosAntigos || [];
+    const achado = [...(pf.prefixosPorAnuncio || []).map((x) => x.prefixo), pf.prefixoAnuncio, ...antigos].filter(Boolean)
+      .sort((a, b) => b.length - a.length).find((x) => `${r.name} `.toLowerCase().startsWith(`${x.toLowerCase()} `));
+    if (!achado) continue; // nome mudado à mão: não mexe
+    const prefixo = antigos.includes(achado) ? pf.prefixoAnuncio : achado;
     const p = adNameParts(r.name, r.phone, r.brand_id, null, prefixo);
     const name = `${p.first} ${p.last}`.trim();
-    if (name !== r.name) {
+    const mudou = name !== r.name;
+    if (mudou) {
       run('update contacts set name = ? where id = ?', name, r.id);
       if (r.lead_id) run('update leads set name = ? where id = ? and name = ?', name, r.lead_id, r.name);
       renomeados++;
     }
     const ch = one('select * from channels where id = ?', r.channel_id);
-    if (/^\d{10,13}$/.test(r.phone || '') && isWeb(ch)) {
+    if ((mudou || !todos) && /^\d{10,13}$/.test(r.phone || '') && isWeb(ch)) {
       try { if (await saveAgendaWeb(ch, r.phone, p.first, p.last)) agenda++; } catch (e) { console.error('agenda', e.message); }
+      if (todos) await new Promise((ok) => setTimeout(ok, 400)); // sem pressa: não sobrecarrega o WhatsApp
     }
   }
   if (renomeados) emit('contact', {});
-  res.json({ contatos: rows.length, renomeados, agenda });
+  return { contatos: vistos.size, renomeados, agenda };
+}
+app.post('/api/admin/agenda-anuncios', async (req, res) => {
+  admin(req);
+  const todos = req.body?.todos === true;
+  const dias = Math.min(60, Math.max(1, Number(req.body?.dias) || 7));
+  const base = `select ct.id, ct.name, cv.external_id phone, cv.channel_id, cv.lead_id, ch.brand_id from contacts ct
+    join conversations cv on cv.contact_id = ct.id join channels ch on ch.id = cv.channel_id`;
+  if (todos) {
+    const rows = all(`${base} where ch.kind = 'whatsapp' and ct.deleted_at is null and lower(ct.name) like 'agro %'
+      order by cv.last_message_at desc`);
+    const job = bound(() => refazerAgenda(rows, true).then((r) => console.log('agenda: refeita', JSON.stringify(r)))
+      .catch((e) => console.error('agenda: refazer', e.message)));
+    job();
+    return res.json({ contatos: new Set(rows.map((r) => r.id)).size, emSegundoPlano: true });
+  }
+  const rows = all(`${base} join entity_tags et on et.entity = 'contact' and et.entity_id = ct.id join tags t on t.id = et.tag_id and t.name = ?
+    where ch.kind = 'whatsapp' and ct.deleted_at is null and ct.created_at >= ?`, AD_TAG, now() - dias * 864e5);
+  res.json(await refazerAgenda(rows, false));
 });
 
 // Apagar para todos / editar uma mensagem enviada pelo WhatsApp (como no celular: editar até 15 min, apagar até 2 dias).

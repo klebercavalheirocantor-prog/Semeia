@@ -117,7 +117,7 @@ export function handleMessage(item) {
 
 // Veio de anúncio (Facebook/Instagram): etiqueta no contato e o anúncio anotado no lead.
 export const AD_TAG = 'Veio do anúncio';
-// Contato novo que veio do anúncio é salvo como "<prefixo do perfil> [PY|AR] <nome do perfil>" (ex.: "Agro Sinal Maria",
+// Contato novo que veio do anúncio é salvo como "<prefixo do perfil> [PY|AR] <nome do perfil>" (ex.: "Agro Maria",
 // "Agro Piloto PY Juan"; sem nome: o telefone). Empresa sem prefixo no perfil: só o nome.
 const PAISES = [['595', 'PY'], ['54', 'AR']]; // número do Brasil não leva sigla
 export const paisDoNumero = (phone) => {
@@ -134,7 +134,7 @@ export function adNameParts(name, phone, brandId = 1, ad = null, prefixo = null)
   let base = String(name || '').replace(/^Cliente (WhatsApp|Instagram|Messenger)$/, '').trim();
   if (!prefix) return { first: '', last: base || String(phone || '').replace(/@.*/, '') };
   // tira prefixo e sigla que já estejam no nome (refazer não duplica)
-  const conhecidos = [prefix, ...(pf.prefixosPorAnuncio || []).map((x) => x.prefixo), pf.prefixoAnuncio].filter(Boolean).sort((a, b) => b.length - a.length);
+  const conhecidos = [prefix, ...(pf.prefixosPorAnuncio || []).map((x) => x.prefixo), pf.prefixoAnuncio, ...(pf.prefixosAntigos || [])].filter(Boolean).sort((a, b) => b.length - a.length);
   const p = conhecidos.find((x) => base.toLowerCase().startsWith(`${x.toLowerCase()} `) || base.toLowerCase() === x.toLowerCase());
   if (p) base = base.slice(p.length).trim();
   base = base.replace(/^(PY|AR|BR)\b\s*/, '').trim() || String(phone || '').replace(/@.*/, '');

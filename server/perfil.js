@@ -77,7 +77,8 @@ Vá direto ao ponto: não explique o produto nem como funciona a não ser que o 
   // vai junto da base de conhecimento salva nos Ajustes (se ela ainda não tiver esse texto)
   conhecimentoExtra: PILOTO,
   prefixosPorAnuncio: [{ re: /fj\s*dynamics|base\s*rtk/i, prefixo: 'Agro Piloto' }],
-  prefixoAnuncio: 'Agro Sinal',
+  prefixoAnuncio: 'Agro', // era "Agro Sinal" até 02/12/2026 (pedido do Kleber: tirar o "Sinal")
+  prefixosAntigos: ['Agro Sinal'], // nomes antigos que viram o prefixo atual ao refazer a agenda
   paisNoNome: true, // número do Paraguai/Argentina leva PY/AR depois do prefixo ("Agro Piloto PY Juan")
   prefixosNome: ['agro sinal', 'agro revenda sinal', 'agro piloto', 'agro', 'atualize'],
   respostasProntas: [
