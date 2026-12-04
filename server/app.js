@@ -1601,7 +1601,10 @@ app.get('/api/campaigns/:id', (req, res) => {
   const c = loadCamp(req.params.id);
   const recent = all(`select r.status, r.error, r.sent_at, r.replied_at, r.address, ct.id contact_id, ct.name from campaign_recipients r join contacts ct on ct.id = r.contact_id
     where r.campaign_id = ? and r.status != 'queued' order by coalesce(r.replied_at, r.sent_at, 0) desc limit 100`, c.id);
-  res.json({ ...campOut(c), recent, audience: c.status === 'draft' ? audienceCount(c) : null });
+  // quem respondeu (sempre, mesmo que tenha sido há muitos envios)
+  const replied = all(`select r.replied_at, r.address, ct.id contact_id, ct.name from campaign_recipients r join contacts ct on ct.id = r.contact_id
+    where r.campaign_id = ? and r.status = 'replied' order by r.replied_at desc limit 100`, c.id);
+  res.json({ ...campOut(c), recent, replied, audience: c.status === 'draft' ? audienceCount(c) : null });
 });
 // Quantos contatos receberiam (antes de salvar)
 app.post('/api/campaigns/audience', (req, res) => {
