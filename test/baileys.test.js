@@ -153,8 +153,8 @@ test('motor sem navegador: QR, conecta, recebe, responde, status, cai e volta so
   assert.equal(ev.disc.length, 0);
   assert.ok(fs.existsSync(path.join(dataPath, 'baileys-canal1', 'creds.json')));
 
-  // WhatsApp instável ("sessão ruim", 500) uma vez: NÃO apaga o login nem pede QR
-  socks.at(-1).ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: R.badSession } } } });
+  // WhatsApp instável ("sessão ruim", 500), mesmo repetido: NÃO apaga o login nem pede QR
+  for (let i = 0; i < 4; i++) socks.at(-1).ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: R.badSession } } } });
   assert.equal(ev.disc.length, 0);
   assert.ok(fs.existsSync(path.join(dataPath, 'baileys-canal1', 'creds.json')));
 

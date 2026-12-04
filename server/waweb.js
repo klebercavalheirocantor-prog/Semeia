@@ -93,7 +93,7 @@ function retryLater(channel, why) {
 
 export const isWeb = (channel) => { try { return JSON.parse(channel.config).mode === 'web'; } catch { return false; } };
 const MOTIVO = { 401: 'o WhatsApp desconectou este aparelho (como "sair" em Aparelhos conectados)', 403: 'o WhatsApp bloqueou o acesso deste número',
-  440: 'outro aparelho ou servidor entrou com o mesmo login', 408: 'a internet caiu ou demorou', 428: 'a conexão fechou (internet)', 500: 'login guardado estragado',
+  440: 'outro aparelho ou servidor entrou com o mesmo login', 408: 'a internet caiu ou demorou', 428: 'a conexão fechou (internet)', 500: 'o WhatsApp fechou a conexão (instável); reconecta sozinho',
   411: 'o celular mudou o tipo de conta (vários aparelhos)', 503: 'WhatsApp fora do ar' };
 export const quedas = (channelId) => getSetting(`wa_quedas:${channelId}`, []);
 export function webStatus(channelId) {
@@ -151,10 +151,12 @@ export async function startWeb(channel) {
   });
   on('auth_failure', (m) => set({ state: 'error', error: `Não conseguiu entrar: ${m}` }));
   // Cada queda fica anotada (últimas 30) para entender por que o número desconecta.
+  // QR vencido sem ninguém ler (408 com o número esperando QR) não é queda: não entra, senão esconde a queda de verdade.
   on('closed', (code, msg) => {
     if (code === 515) return; // reinício normal pedido pelo WhatsApp depois do QR
+    if (code === 408 && s.state === 'qr') return;
     const k = `wa_quedas:${channel.id}`;
-    setSetting(k, [{ at: now(), code, motivo: MOTIVO[code] || msg || 'sem motivo' }, ...getSetting(k, [])].slice(0, 30));
+    setSetting(k, [{ at: now(), code, motivo: MOTIVO[code] || msg || 'sem motivo' }, ...getSetting(k, [])].slice(0, 100));
   });
   // LOGOUT: o celular desconectou (ou a sessão guardada era velha). A biblioteca já gera um QR novo sozinha.
   on('disconnected', (reason) => {
