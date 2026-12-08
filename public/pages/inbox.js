@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef, api, dayKey, fmtDay, post, patch, del, fail, toast, Confirm, B, go, ago, money, useData, useDebounced, Modal, Channel, UserSelect, StageSelect, Skeleton, ErrorBox, Empty, stageById, userName } from '../lib.js';
-import { Bubble, Composer } from './feed.js';
+import { Bubble, Composer, vcard } from './feed.js';
 import { LossModal } from './leads.js';
 
 // Filtro rápido por número: só aparecem os grupos que têm canal (EUA aparece quando houver número com tradução para inglês).
@@ -127,7 +127,7 @@ export function InboxPage({ id, query }) {
           <${Channel} kind=${c.channel} />
           <div class="grow" style="min-width:0">
             <div class="row"><span class="name grow ellipsis">${c.contact_name}</span><span class="xs muted">${ago(c.last_message_at)}</span></div>
-            <div class="row small muted"><span class="grow ellipsis">${c.last_msg?.dir === 'out' ? 'Você: ' : ''}${c.last_msg?.body || (c.last_msg ? '[mídia]' : '')}</span>
+            <div class="row small muted"><span class="grow ellipsis">${c.last_msg?.dir === 'out' ? 'Você: ' : ''}${vcard(c.last_msg?.body) ? `👤 ${vcard(c.last_msg.body).name}` : c.last_msg?.body || (c.last_msg ? '[mídia]' : '')}</span>
               ${c.unread > 0 && html`<span class="badge">${c.unread}</span>`}</div>
             <div class="xs muted ellipsis">${stageById(c.stage_id)?.name || 'Sem lead'}${c.responsible_id ? ` · ${userName(c.responsible_id)}` : ''}</div>
           </div></a>`)}

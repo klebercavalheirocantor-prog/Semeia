@@ -93,6 +93,17 @@ function VoiceRecorder({ onSend, onCancel }) {
   </div>`;
 }
 
+// Cartão de contato (vCard) mandado pelo WhatsApp: mostra nome e telefones em vez do código "BEGIN:VCARD...".
+export function vcard(body) {
+  if (!/^BEGIN:VCARD/i.test(body || '')) return null;
+  const lines = body.split(/\r?\n/);
+  const key = (l) => l.split(/[;:]/)[0].replace(/^[^.]*\./, '').toUpperCase();
+  const val = (l) => l.slice(l.indexOf(':') + 1).trim();
+  const fn = lines.find((l) => key(l) === 'FN'), n = lines.find((l) => key(l) === 'N');
+  const name = (fn && val(fn)) || (n && val(n).split(';').filter(Boolean).reverse().join(' ')) || 'Contato';
+  return { name, phones: lines.filter((l) => key(l) === 'TEL').map(val).filter(Boolean) };
+}
+
 export function Bubble({ m, channelId }) {
   const [zoom, setZoom] = useState(false);
   // Número com tradução (Paraguai/Argentina, EUA): a mensagem do cliente ganha "Traduzir para português".
@@ -116,6 +127,7 @@ export function Bubble({ m, channelId }) {
   else if (f) media = html`<a href=${f} target="_blank" rel="noopener">📎 ${m.file_name || 'arquivo'}</a>`;
   else if (m.kind !== 'text' && m.kind !== 'other' && !m.body) media = html`<span class="muted small">${m.error ? 'Mídia indisponível' : 'Baixando mídia…'}</span>`;
   const st = STATUS[m.status];
+  const vc = vcard(m.body);
   // Mensagem nossa pelo WhatsApp: apagar para todos (até 2 dias) e editar texto (até 15 min), como no celular.
   const [menu, setMenu] = useState(false);
   const [edit, setEdit] = useState(null);
@@ -137,7 +149,7 @@ export function Bubble({ m, channelId }) {
     ${edit !== null ? html`<div class="col" style="gap:6px;min-width:240px"><textarea rows="3" aria-label="Novo texto da mensagem" value=${edit} onInput=${(e) => setEdit(e.target.value)}></textarea>
       <div class="row" style="justify-content:flex-end"><button type="button" class="btn sm" onClick=${() => setEdit(null)}>Cancelar</button>
       <button type="button" class="btn sm primary" disabled=${!edit.trim()} onClick=${saveEdit}>Salvar</button></div></div>`
-    : html`${media}${media && m.body ? html`<br />` : ''}${m.body}`}
+    : html`${media}${media && m.body ? html`<br />` : ''}${vc ? html`<div>👤 <strong>${vc.name}</strong>${vc.phones.map((p) => html`<div class="small">📞 ${p}</div>`)}</div>` : m.body}`}
     ${m.original_body && html`<div class="small muted" style="margin-top:4px">🌐 traduzido · você escreveu: ${m.original_body}</div>`}
     ${ts && html`<div class="small tr-in">📝 ${ts}</div>`}
     ${canTs && html`<button type="button" class="link-btn small" disabled=${trBusy} onClick=${transcribe}>${trBusy ? 'Transcrevendo…' : '📝 Transcrever áudio'}</button>`}

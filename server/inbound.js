@@ -1,4 +1,4 @@
-import { one, run, now, tx } from './db.js';
+import { one, all, run, now, tx } from './db.js';
 import { emit } from './bus.js';
 import { createContact, createLead, findContactByPoint, firstStage, openLeadOf, firstPipelineOf, logEvent } from './crm.js';
 import { downloadMedia, fetchProfileName } from './meta.js';
@@ -13,6 +13,10 @@ const RANK = { pending: 0, sent: 1, delivered: 2, read: 3, failed: 4 };
 // Devolve { messageId, conversationId, leadId, created } ou null se repetida/canal desconhecido.
 // Responsável padrão dos leads que entram sozinhos (campanha e anúncio): o primeiro administrador ativo.
 const owner = () => one('select id from users where is_admin = 1 and is_active = 1 order by id limit 1')?.id || null;
+
+// Conversa entre dois números do próprio CRM (ex.: o pessoal mandando algo para o do Paraguai): entra, mas não vira lead.
+const isOwnNumber = (channel, userId) => channel.kind === 'whatsapp'
+  && all("select config from channels where kind = 'whatsapp' and id != ?", channel.id).some((c) => JSON.parse(c.config || '{}').me === userId);
 
 export function handleMessage(item) {
   const channel = one('select * from channels where kind = ? and external_id = ? and status != ?', item.kind, item.channelExternalId, 'disabled');
@@ -41,8 +45,9 @@ export function handleMessage(item) {
           emails: channel.kind === 'email' ? [item.userId] : [] });
         created = true;
       }
-      let lead = openLeadOf(contactId, channel.brand_id);
-      if (!lead) {
+      const own = isOwnNumber(channel, item.userId);
+      let lead = own ? null : openLeadOf(contactId, channel.brand_id);
+      if (!lead && !own) {
         const cfg = JSON.parse(channel.config);
         const pipelineId = cfg.pipeline_id || firstPipelineOf(channel.brand_id);
         const contact = one('select name from contacts where id = ?', contactId);
@@ -52,9 +57,9 @@ export function handleMessage(item) {
         lead = { id: leadId };
       }
       const cid = Number(run(`insert into conversations(channel_id, contact_id, lead_id, external_id, last_message_at, created_at) values(?, ?, ?, ?, ?, ?)`,
-        channel.id, contactId, lead.id, item.userId, ts, now()).lastInsertRowid);
+        channel.id, contactId, lead?.id ?? null, item.userId, ts, now()).lastInsertRowid);
       conv = one('select * from conversations where id = ?', cid);
-    } else if (!conv.lead_id && item.direction === 'in') {
+    } else if (!conv.lead_id && item.direction === 'in' && !isOwnNumber(channel, item.userId)) {
       // Conversa aberta por campanha (sem lead): quem responde vira lead.
       let lead = openLeadOf(conv.contact_id, channel.brand_id);
       if (!lead) {
