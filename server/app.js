@@ -738,6 +738,15 @@ app.post('/api/leads/:id/contacts', (req, res) => {
   emit('lead', { id: l.id });
   res.json({ ok: true });
 });
+// Apagar o histórico de um lead (só administrador): some com os registros de mudanças (nomes antigos, contatos ligados etc.).
+app.delete('/api/leads/:id/history', (req, res) => {
+  admin(req);
+  const l = loadLead(req, Number(req.params.id));
+  const n = run("delete from events where entity = 'lead' and entity_id = ?", l.id).changes;
+  emit('lead', { id: l.id });
+  res.json({ ok: true, removed: n });
+});
+
 app.delete('/api/leads/:id/contacts/:cid', (req, res) => {
   const l = loadLead(req, Number(req.params.id));
   if (!can(req.user, 'leads', 'edit', l)) throw httpError(403, 'Sem permissão');
