@@ -132,7 +132,8 @@ export class Client extends EventEmitter {
     const { state, saveCreds: save } = await B.useMultiFileAuthState(this.auth.dir);
     const saveCreds = () => (this.saving = Promise.resolve(this.saving).then(save).then(() => backupCreds(this.auth.dir)).catch(() => {}));
     let version;
-    try { ({ version } = await B.fetchLatestBaileysVersion()); } catch {}
+    // Busca a versão do WhatsApp na internet; sem resposta em 10 s segue com a da biblioteca (antes podia travar em "conectando").
+    try { ({ version } = await Promise.race([B.fetchLatestBaileysVersion(), new Promise((_, no) => setTimeout(no, 10e3).unref?.())])); } catch {}
     const sock = B.makeWASocket({
       auth: state, logger: silent, printQRInTerminal: false, markOnlineOnConnect: false, syncFullHistory: false,
       getMessage: async (key) => this.recent.get(key.id),
