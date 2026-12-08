@@ -99,7 +99,8 @@ export const quedas = (channelId) => getSetting(`wa_quedas:${channelId}`, []);
 export function webStatus(channelId) {
   const s = sess(channelId);
   // booting: o CRM acabou de abrir e o WhatsApp ainda não ficou pronto nenhuma vez (campanha espera em vez de pausar)
-  return s ? { state: s.state, qr: s.qr, me: s.me, error: s.error, booting: !s.wasReady && ['starting', 'qr'].includes(s.state) } : { state: 'off', qr: null, me: null, error: null, booting: true };
+  // login: como estava o login guardado quando o número abriu (só no motor sem navegador), para saber por que pediu QR
+  return s ? { state: s.state, qr: s.qr, me: s.me, error: s.error, booting: !s.wasReady && ['starting', 'qr'].includes(s.state), login: s.client?.login ?? null } : { state: 'off', qr: null, me: null, error: null, booting: true };
 }
 
 export async function startWeb(channel) {

@@ -181,3 +181,20 @@ test('mensagens embrulhadas (temporária, visualização única, documento com l
   assert.equal(describe({ message: { audioMessage: { ptt: true } } }).type, 'ptt');
   assert.equal(describe({ message: { reactionMessage: { text: '👍' } } }).type, 'protocol');
 });
+
+test('login estragado no desligamento: volta para a cópia boa em vez de pedir QR', async () => {
+  const { checkCreds, backupCreds } = await import('../server/baileys.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bly-creds-'));
+  assert.equal(checkCreds(dir), 'não existia');
+  fs.writeFileSync(path.join(dir, 'creds.json'), '{"noiseKey":1}'); // QR ainda não lido: não vira cópia
+  backupCreds(dir);
+  assert.ok(!fs.existsSync(path.join(dir, 'creds.bak.json')));
+  fs.writeFileSync(path.join(dir, 'creds.json'), '{"me":{"id":"556799746861:1@s.whatsapp.net"}}');
+  backupCreds(dir);
+  fs.writeFileSync(path.join(dir, 'creds.json'), ''); // servidor desligado no meio da gravação
+  assert.equal(checkCreds(dir), 'restaurado da cópia');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'creds.json'), 'utf8')).me.id, '556799746861:1@s.whatsapp.net');
+  assert.equal(checkCreds(dir), 'ok');
+  fs.rmSync(path.join(dir, 'creds.bak.json')); fs.writeFileSync(path.join(dir, 'creds.json'), '{');
+  assert.equal(checkCreds(dir), 'estragado');
+});

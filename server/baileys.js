@@ -55,6 +55,23 @@ async function load() {
   return B;
 }
 
+// O Baileys regrava o creds.json (o login) a toda hora, apagando e escrevendo de novo. Se o servidor é desligado nesse
+// instante (atualização do CRM), o arquivo fica vazio e o WhatsApp pede QR. Por isso guardamos uma cópia boa
+// (gravada inteira e só depois trocada) e, ao abrir, voltamos para ela se o creds.json estiver estragado.
+const goodCreds = (f) => { try { return !!JSON.parse(fs.readFileSync(f, 'utf8')).me; } catch { return false; } };
+export function checkCreds(dir) {
+  const file = path.join(dir, 'creds.json'), bak = path.join(dir, 'creds.bak.json');
+  if (goodCreds(file)) return 'ok';
+  if (goodCreds(bak)) { fs.copyFileSync(bak, file); console.warn(`whatsapp (motor): login estragado em ${dir}, voltei para a cópia`); return 'restaurado da cópia'; }
+  return fs.existsSync(file) ? 'estragado' : 'não existia';
+}
+export function backupCreds(dir) {
+  const file = path.join(dir, 'creds.json'), tmp = path.join(dir, 'creds.bak.tmp');
+  if (!goodCreds(file)) return; // ainda sem login (esperando QR) ou no meio de gravar: mantém a cópia anterior
+  fs.copyFileSync(file, tmp);
+  fs.renameSync(tmp, path.join(dir, 'creds.bak.json'));
+}
+
 export class LocalAuth {
   constructor({ clientId, dataPath }) { this.dir = path.join(dataPath, `baileys-${clientId}`); }
 }
@@ -111,7 +128,9 @@ export class Client extends EventEmitter {
   async connect() {
     if (this.closed) return;
     fs.mkdirSync(this.auth.dir, { recursive: true });
-    const { state, saveCreds } = await B.useMultiFileAuthState(this.auth.dir);
+    this.login ??= checkCreds(this.auth.dir); // só na 1ª vez: como estava o login guardado ao abrir
+    const { state, saveCreds: save } = await B.useMultiFileAuthState(this.auth.dir);
+    const saveCreds = () => (this.saving = Promise.resolve(this.saving).then(save).then(() => backupCreds(this.auth.dir)).catch(() => {}));
     let version;
     try { ({ version } = await B.fetchLatestBaileysVersion()); } catch {}
     const sock = B.makeWASocket({
@@ -316,5 +335,6 @@ export class Client extends EventEmitter {
     this.closed = true;
     try { this.sock?.end?.(undefined); } catch {}
     try { this.sock?.ws?.close?.(); } catch {}
+    await this.saving; // desligando: espera o login terminar de gravar antes de o servidor sumir
   }
 }
