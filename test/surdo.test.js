@@ -25,6 +25,9 @@ test('número movimentado que fica surdo depois de uma queda pede QR novo; o do 
   const disc = [];
   c.on('disconnected', (r) => disc.push(r));
   await c.initialize();
+  const ign = socks.at(-1).cfg.shouldIgnoreJid;
+  assert.ok(ign('status@broadcast') && ign('120363@newsletter'), 'status e canais ignorados');
+  assert.ok(!ign('556799746861@s.whatsapp.net') && !ign('2634756244@lid') && !ign('1203@g.us'), 'conversas normais não');
   socks.at(-1).ev.emit('connection.update', { connection: 'open' });
 
   // Movimentado: 10 mensagens na hora antes da queda.
