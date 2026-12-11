@@ -44,6 +44,14 @@ const toS = (jid) => String(jid || '').replace(/@c\.us$/, '@s.whatsapp.net'); //
 const userOf = (jid) => String(jid || '').split('@')[0].split(':')[0];
 const secs = (t) => (t && typeof t === 'object' && typeof t.toNumber === 'function' ? t.toNumber() : Number(t) || Math.floor(Date.now() / 1000));
 
+// Número "surdo" (11/12/2026): depois de uma queda (500 "Stream Errored (ack)", 503...) o WhatsApp às vezes reconecta o
+// CRM e não manda mais mensagem nenhuma; o número fica "conectado" horas sem receber. Reconectar com o mesmo login
+// não resolve, só QR novo. Regra: número movimentado (5+ mensagens na hora antes da queda) que, de dia (7h–22h de
+// Brasília), passa DEAF_MIN minutos depois da queda sem receber nada = login estragado: apaga, QR novo e aviso por e-mail.
+// Número quieto (ex.: o do Paraguai) não entra: lá ficar sem mensagem é normal.
+const DEAF_MS = Number(process.env.WA_DEAF_MIN || 45) * 60e3;
+const hourBR = (t) => Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' }).format(t));
+
 let B = null;
 export function setBaileys(fake) { B = fake; } // testes
 async function load() {
@@ -121,6 +129,33 @@ export class Client extends EventEmitter {
     this.recent = new Map(); // id -> mensagem enviada (o WhatsApp pode pedir para reenviar se o celular do cliente não conseguiu abrir)
     this.lastIn = new Map(); // conversa -> última mensagem recebida (para marcar como lida quando o CRM responde)
     this.inKeys = new Map(); // id -> chave da mensagem recebida (para marcar como lida no celular quando lida no CRM)
+    this.heard = []; // horas das últimas mensagens recebidas (vigia do número surdo)
+    this.dropAt = null; // queda depois da qual ainda não chegou mensagem (número movimentado)
+    this.deafTimer = setInterval(() => this.checkDeaf(), 5 * 60e3);
+    this.deafTimer.unref?.();
+  }
+
+  noteDrop(code, t = Date.now()) {
+    if (code === B?.DisconnectReason?.restartRequired || code === 515) return;
+    const busy = this.heard.filter((h) => h > t - 60 * 60e3 && h <= t).length >= 5;
+    if (busy && !this.dropAt) this.dropAt = t;
+  }
+
+  checkDeaf(t = Date.now()) {
+    if (this.closed || !this.dropAt) return false;
+    if (this.heard.some((h) => h > this.dropAt)) { this.dropAt = null; return false; } // voltou a receber
+    const h = hourBR(t);
+    if (h < 7 || h >= 22 || t - this.dropAt < DEAF_MS) return false;
+    console.log(`whatsapp (motor ${path.basename(this.auth.dir)}): ${Math.round((t - this.dropAt) / 60e3)} min sem receber nada depois da queda: login estragado, pede QR novo`);
+    this.dropAt = null;
+    const old = this.sock;
+    this.sock = null; // a queda do socket velho não pode disparar outra reconexão
+    try { old?.end?.(undefined); } catch {}
+    try { fs.rmSync(this.auth.dir, { recursive: true, force: true }); } catch {}
+    this.login = undefined;
+    this.emit('disconnected', 'LOGOUT');
+    setTimeout(() => this.connect().catch((e) => this.emit('disconnected', e.message)), 1000).unref?.();
+    return true;
   }
 
   async initialize() { await load(); await this.connect(); }
@@ -181,6 +216,7 @@ export class Client extends EventEmitter {
     const R = B.DisconnectReason || {};
     console.log(`whatsapp (motor): conexão fechou (código ${code ?? '?'}: ${String(u.lastDisconnect?.error?.message || '').slice(0, 120)})`);
     this.emit('closed', code ?? null, String(u.lastDisconnect?.error?.message || '').slice(0, 120));
+    this.noteDrop(code);
     // 500 ("sessão ruim") vem do próprio WhatsApp, às vezes de hora em hora: só reconecta com o MESMO login, sem pedir QR.
     // (Antes, 3 vezes em 4 h apagava o login: isso derrubava o número a cada ~2h30. Quem tira o aparelho é só o 401.)
     if (code === R.badSession) {
@@ -249,6 +285,7 @@ export class Client extends EventEmitter {
     if (age > 24 * 3600) return; // histórico antigo não entra
     if (msg.fromMe) { this.emit('message_create', msg); return; }
     if (type !== 'notify' && type !== 'append') return;
+    this.heard.push(Date.now()); if (this.heard.length > 50) this.heard.shift(); // vigia do número surdo
     for (const j of [toC(jid), alt && toC(alt)].filter(Boolean)) this.lastIn.set(j, wm.key);
     if (this.lastIn.size > 5000) this.lastIn.delete(this.lastIn.keys().next().value);
     this.inKeys.set(wm.key.id, wm.key);
@@ -328,12 +365,14 @@ export class Client extends EventEmitter {
 
   async logout() {
     this.closed = true;
+    clearInterval(this.deafTimer);
     try { await this.sock?.logout(); } catch {}
     try { fs.rmSync(this.auth.dir, { recursive: true, force: true }); } catch {}
   }
 
   async destroy() {
     this.closed = true;
+    clearInterval(this.deafTimer);
     try { this.sock?.end?.(undefined); } catch {}
     try { this.sock?.ws?.close?.(); } catch {}
     await this.saving; // desligando: espera o login terminar de gravar antes de o servidor sumir
