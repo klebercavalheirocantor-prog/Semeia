@@ -26,7 +26,8 @@ test('número movimentado que fica surdo depois de uma queda pede QR novo; o do 
   c.on('disconnected', (r) => disc.push(r));
   await c.initialize();
   const ign = socks.at(-1).cfg.shouldIgnoreJid;
-  assert.ok(ign('status@broadcast') && ign('120363@newsletter'), 'status e canais ignorados');
+  assert.ok(ign('120363@newsletter'), 'canais ignorados');
+  assert.ok(!ign('status@broadcast'), 'status não: o WhatsApp para de entregar até o status ser confirmado');
   assert.ok(!ign('556799746861@s.whatsapp.net') && !ign('2634756244@lid') && !ign('1203@g.us'), 'conversas normais não');
   socks.at(-1).ev.emit('connection.update', { connection: 'open' });
 

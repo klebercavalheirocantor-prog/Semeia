@@ -171,10 +171,9 @@ export class Client extends EventEmitter {
     try { ({ version } = await Promise.race([B.fetchLatestBaileysVersion(), new Promise((_, no) => setTimeout(no, 10e3).unref?.())])); } catch {}
     const sock = B.makeWASocket({
       auth: state, logger: silent, printQRInTerminal: false, markOnlineOnConnect: false, syncFullHistory: false,
-      // Status (stories), listas de transmissão e canais: o CRM não usa. Sem isto o motor tenta abrir cada status dos
-      // contatos, falha ("No session found to decrypt message ... status@broadcast") e pede reenvio; o registro mostrou
-      // isso logo antes das quedas "500 Stream Errored (ack)" que deixam o número surdo (11/12/2026).
-      shouldIgnoreJid: (jid) => /@(broadcast|newsletter)$/.test(String(jid || '')),
+      // Canais (newsletter): o CRM não usa. Status (stories) NÃO podem ser ignorados aqui: o WhatsApp só segue entregando
+      // as mensagens depois que o status é confirmado (corrigido na biblioteca 7.0.2; ver Dockerfile).
+      shouldIgnoreJid: (jid) => /@newsletter$/.test(String(jid || '')),
       getMessage: async (key) => this.recent.get(key.id),
       ...(B.Browsers?.ubuntu && { browser: B.Browsers.ubuntu('Chrome') }), ...(version && { version }),
     });
