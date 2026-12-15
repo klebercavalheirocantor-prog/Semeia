@@ -1795,6 +1795,29 @@ app.get('/api/admin/disco', (req, res) => {
   res.json({ livre_mb: livre(dir) === null ? null : Math.round(livre(dir) / 1e6), itens });
 });
 
+// Fotos, áudios e vídeos que nada mais usa (ex.: de conversas apagadas): mostra quanto ocupam e, com {apagar: true}, apaga.
+// Usado: mensagem, cabeçalho de campanha, ou citado em ajustes, fluxos e campanhas ("file_id": N ou /api/files/N).
+// Arquivo dos últimos 2 dias fica (pode estar no meio de um envio).
+app.post('/api/admin/disco/limpar', (req, res) => {
+  admin(req);
+  const usados = new Set([
+    ...all('select distinct file_id id from messages where file_id is not null').map((r) => r.id),
+    ...all('select distinct header_file_id id from campaigns where header_file_id is not null').map((r) => r.id),
+  ]);
+  const textos = [...all('select value t from settings'), ...all('select graph t from flows'), ...all("select coalesce(params, '') || ' ' || coalesce(body, '') t from campaigns")];
+  for (const { t } of textos) for (const m of String(t || '').matchAll(/file_id\W{0,3}(\d+)|\/api\/files\/(\d+)/g)) usados.add(Number(m[1] || m[2]));
+  const limite = now() - 2 * 86400e3;
+  const soltos = all('select id, path, size from files where created_at < ?', limite).filter((f) => !usados.has(f.id));
+  const conhecidos = new Set(all('select path from files').map((f) => f.path));
+  const semRegistro = fs.readdirSync(uploadDir()).filter((n) => { if (conhecidos.has(n)) return false; const st = fs.statSync(path.join(uploadDir(), n)); return st.isFile() && st.mtimeMs < limite; });
+  const mb = Math.round((soltos.reduce((a, f) => a + tamanho(path.join(uploadDir(), f.path)), 0) + semRegistro.reduce((a, n) => a + tamanho(path.join(uploadDir(), n)), 0)) / 1e6);
+  if (req.body?.apagar) {
+    for (const f of soltos) { fs.rmSync(path.join(uploadDir(), f.path), { force: true }); run('delete from files where id = ?', f.id); }
+    for (const n of semRegistro) fs.rmSync(path.join(uploadDir(), n), { force: true });
+  }
+  res.json({ arquivos: soltos.length + semRegistro.length, mb, apagado: !!req.body?.apagar, livre_mb: Math.round((livre(uploadDir()) || 0) / 1e6) });
+});
+
 // ---------- erros
 app.use('/api', (req, res) => res.status(404).json({ error: 'Rota não encontrada' }));
 app.use((err, req, res, next) => {
