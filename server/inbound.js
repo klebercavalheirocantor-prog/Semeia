@@ -94,6 +94,19 @@ export function handleMessage(item) {
         and not exists (select 1 from flow_runs f where f.conversation_id = ? and f.created_at >= r.replied_at)
         and not exists (select 1 from messages m where m.conversation_id = ? and m.direction = 'out' and m.created_at >= r.replied_at)
       order by r.replied_at desc limit 1`, res.contactId, channel.brand_id, now() - REPLY_WINDOW_MS, res.conversationId, res.conversationId);
+    // Respondeu campanha pelo WhatsApp: fica salvo como quem vem do anúncio ("Agro N <nome>"), no CRM e na agenda do celular.
+    // Nome que já tem prefixo (ex.: "Agro Piloto ...") ou que alguém mudou à mão continua como está.
+    if (r === 'replied' && channel.kind === 'whatsapp' && !item.ad) {
+      const pf = perfil(channel.brand_id);
+      const c = one('select name from contacts where id = ?', res.contactId);
+      if (pf.prefixoAnuncio && !(pf.prefixosNome || []).some((x) => `${c.name} `.toLowerCase().startsWith(`${x} `))) {
+        res.adParts = adNameParts(c.name, item.userId, channel.brand_id);
+        const nome = `${res.adParts.first} ${res.adParts.last}`.trim();
+        run('update contacts set name = ? where id = ?', nome, res.contactId);
+        if (res.leadId) run('update leads set name = ? where id = ? and name = ?', nome, res.leadId, c.name);
+        emit('contact', { id: res.contactId });
+      }
+    }
     if (!item.noFlow) res.flow = flowOnInbound({ conversationId: res.conversationId, text: item.msg.body, campaignId: camp?.campaign_id || null, newConversation: res.newConv, optout: r === 'optout', fromAd: !!item.ad, ad: item.ad || null });
   }
   // Depois do commit: baixar mídia e buscar o nome do perfil, sem travar o webhook.
