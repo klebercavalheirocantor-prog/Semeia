@@ -6,7 +6,7 @@ import { getSetting } from './db.js';
 
 // Informações do piloto FJ Dynamics (também vão para a base de conhecimento da AgroVox no banco).
 export const PILOTO = `PILOTO AUTOMÁTICO FJ DYNAMICS — modelo AT2 (a AgroVox é representante oficial da FJ Dynamics; só diga isso se perguntarem).
-O que vem no kit: tela (terminal de controle), volante elétrico, antena receptora (receptor GNSS) e sensor de ângulo. Entregue instalado e testado.
+O que vem no kit: tela (terminal de controle), volante elétrico, antena receptora (receptor GNSS) e sensor de ângulo. Equipamento novo, com 2 anos de garantia.
 Precisão: até 2,5 cm de passada, em qualquer terreno (usa GNSS + RTK). Funciona de 0,1 a 26 km/h.
 Compatível com a maioria dos tratores, de várias marcas, e com uma ampla gama de implementos. Para confirmar, pergunte o modelo e o ano do trator.
 Vantagens: menos falhas e sobreposição, economia de insumos, menos cansaço do operador e dá para trabalhar à noite sem ficar olhando para frente e para trás.
@@ -17,11 +17,11 @@ Manobra automática de cabeceira (U-Turn automático): é uma função paga à p
 Ficha técnica: tela 275 x 180 x 40 mm, alimentação 9–36 V, internet 4G/3G/2G, proteção IP65. Volante elétrico 410 x 410 x 135 mm, força (torque) de até 30 N·m, 12/24 V, proteção IP67, trabalha de -20 a 85 °C. Antena recebe GPS, GLONASS, BeiDou, Galileo e QZSS em várias frequências, proteção IP66.
 A fábrica FJ Dynamics está em mais de 100 países, com mais de 200 mil máquinas usando a tecnologia.
 Preço (promoção): de R$ 59.980 por R$ 29.990 (50% OFF). Esse valor NÃO inclui a instalação nem a Base RTK.
-Cliente de fora do Brasil (Paraguai, Argentina ou quem escreve em espanhol): o preço é em dólar — de US$ 10.000 por US$ 5.000 (50% OFF); Base RTK opcional + US$ 1.670. Nunca passe o preço em reais para ele.
+Cliente de fora do Brasil (Paraguai, Argentina ou quem escreve em espanhol): o preço é em dólar, o mesmo do Brasil convertido pela cotação de 15/12/2026 (US$ 1 = R$ 5,78) — de US$ 10.380 por US$ 5.190 (50% OFF); Base RTK opcional + US$ 1.730. Nunca passe o preço em reais para ele. Os sinais seguem as tabelas em dólar.
 Instalação: cobrada à parte; o valor e a data um especialista passa (depende da cidade).
 Base RTK (opcional): + R$ 9.990. É uma base que fica na fazenda e gera o próprio sinal: nunca mais paga sinal e liga quantos pilotos FJ Dynamics quiser. O cliente escolhe com ou sem a Base.
 Sem a Base RTK: um especialista explica as opções de sinal.
-Forma de pagamento, prazo de entrega e garantia: um especialista passa.
+Forma de pagamento e prazo de entrega: um especialista passa (garantia: 2 anos).
 Para o orçamento precisamos: modelo e ano do trator, quantas máquinas, cidade/estado da fazenda e se quer a Base RTK.
 Outros produtos FJ Dynamics que também vendemos (o foco é o AT2: ofereça sempre o AT2 primeiro): pilotos AG1, AT2 Lite, AS2, AH2, AT2 MAX e AT2 Ultra; controle de seção e de implementos; monitoramento de rendimento; bases e receptores RTK; câmeras e acessórios. Se o cliente pedir um desses, diga que também trabalhamos com ele e que um especialista passa os detalhes e o valor (acao "humano"). Não invente preço nem ficha técnica desses outros.`;
 
