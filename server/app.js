@@ -1106,8 +1106,14 @@ app.post('/api/admin/agenda-anuncios', async (req, res) => {
   const base = `select ct.id, ct.name, cv.external_id phone, cv.channel_id, cv.lead_id, ch.brand_id from contacts ct
     join conversations cv on cv.contact_id = ct.id join channels ch on ch.id = cv.channel_id`;
   if (todos) {
-    const rows = all(`${base} where ch.kind = 'whatsapp' and ct.deleted_at is null and lower(ct.name) like 'agro %'
-      order by cv.last_message_at desc`);
+    // Contatos importados da agenda (sem conversa no CRM) também: vão para a agenda do 1º WhatsApp conectado da empresa.
+    // ponytail: usa o 1º canal pronto; com vários celulares de agenda própria, escolher o canal no pedido.
+    const ch1 = all("select * from channels where kind = 'whatsapp' and status != 'disabled' and brand_id = ? order by id", req.brand).find(isWeb);
+    const semConversa = ch1 ? all(`select ct.id, ct.name, cp.value_norm phone, ? channel_id, null lead_id, ? brand_id from contacts ct
+      join contact_points cp on cp.contact_id = ct.id and cp.kind = 'phone'
+      where ct.deleted_at is null and lower(ct.name) like 'agro %' and not exists (select 1 from conversations cv where cv.contact_id = ct.id)`, ch1.id, req.brand) : [];
+    const rows = [...all(`${base} where ch.kind = 'whatsapp' and ct.deleted_at is null and lower(ct.name) like 'agro %'
+      order by cv.last_message_at desc`), ...semConversa];
     const job = bound(() => refazerAgenda(rows, true).then((r) => console.log('agenda: refeita', JSON.stringify(r)))
       .catch((e) => console.error('agenda: refazer', e.message)));
     job();
