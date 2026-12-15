@@ -1,3 +1,4 @@
+import { podarBackups, livre, tamanho, KEEP_BACKUPS } from './disco.js'; // primeiro: libera disco antes de abrir os bancos
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -60,16 +61,19 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, async () => {
   process.exit(0);
 });
 
-// Cópia diária do banco de cada empresa (guarda as últimas 14), na pasta da própria empresa.
+// Cópia diária do banco de cada empresa (guarda as últimas KEEP_BACKUPS, padrão 3), na pasta da própria empresa.
+// Com pouco espaço livre (menos que 2x o banco) pula a cópia do dia: melhor sem cópia nova do que com o disco cheio.
 function backup() {
   const dir = path.join(accountDir(), 'backups');
   fs.mkdirSync(dir, { recursive: true });
+  podarBackups(accountDir());
   const day = new Date().toISOString().slice(0, 10);
   const file = path.join(dir, `crm-${day}.db`);
   if (fs.existsSync(file)) return;
+  const free = livre(dir), banco = tamanho(path.join(accountDir(), 'crm.db'));
+  if (free !== null && free < banco * 2) return console.warn(`backup pulado: pouco espaço livre (${Math.round(free / 1e6)} MB)`);
   currentDb().exec(`vacuum into '${file.replace(/'/g, "''")}'`);
-  const old = fs.readdirSync(dir).filter((f) => f.startsWith('crm-')).sort().slice(0, -14);
-  for (const f of old) fs.rmSync(path.join(dir, f));
+  podarBackups(accountDir(), KEEP_BACKUPS);
   console.log('backup salvo:', file);
 }
 // Trabalho de fundo (WhatsApp, campanhas, fluxos, e-mail, backup): só depois de ser o único Semeia ligado nesta pasta.

@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import { tamanho, livre } from './disco.js';
 import { one, all, run, now, tx, getSetting, setSetting, createPipeline, createBrandPipeline, uploadDir, accountDir, inAccount, accountIds, accountId, createAccount, bound } from './db.js';
 import { hashPassword, checkPassword, createSession, cookieFor, loadUser, sessionOf, scope, can } from './auth.js';
 import { mountMigrate } from './migrate.js';
@@ -1784,6 +1785,14 @@ app.get('/api/files/:id', (req, res) => {
   res.setHeader('Content-Type', inline ? f.mime : 'application/octet-stream');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
   fs.createReadStream(path.join(uploadDir(), f.path)).on('error', () => res.status(404).end()).pipe(res);
+});
+
+// Quanto cada pasta da empresa ocupa no disco e quanto sobra (só administrador). Disco cheio = CRM não grava nada.
+app.get('/api/admin/disco', (req, res) => {
+  admin(req);
+  const dir = accountDir();
+  const itens = fs.readdirSync(dir).map((n) => ({ nome: n, mb: Math.round(tamanho(path.join(dir, n)) / 1e5) / 10 })).sort((a, b) => b.mb - a.mb);
+  res.json({ livre_mb: livre(dir) === null ? null : Math.round(livre(dir) / 1e6), itens });
 });
 
 // ---------- erros
