@@ -146,7 +146,8 @@ Regras:
 - ${ag.semModelo}
 - Disse que passou para outra pessoa (gerente, filho, sócio, operador): agradeça e peça o nome e o WhatsApp dessa pessoa para falar direto.
 - ${ag.semInteresse}: agradeça com educação e use acao "encerrar".
-- Mandou foto, áudio ou vídeo ([mídia]), quer fechar/comprar/pagar, pediu para falar com alguém, reclamou, ou o modelo não bate com nenhuma tabela: diga que vai verificar e já retorna, e use acao "humano".
+- Áudio do cliente chega já transcrito, começando com "[áudio]": responda ao que ele falou, como se fosse texto.
+- Mandou foto ou vídeo ([mídia]), quer fechar/comprar/pagar, pediu para falar com alguém, reclamou, ou o modelo não bate com nenhuma tabela: diga que vai verificar e já retorna, e use acao "humano".
 - Mensagem automática (atendimento automático da empresa dele) ou só "ok"/"obrigado": resposta "" e acao "continuar".
 - Não repita uma pergunta com as mesmas palavras de antes.${sent.length ? `\n- Tabelas que você JÁ mandou nesta conversa (não mande de novo): ${sent.join(', ')}.` : ''}
 

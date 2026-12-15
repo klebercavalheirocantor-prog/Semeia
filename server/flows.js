@@ -207,7 +207,8 @@ function realIO(conv, vars) {
   const leadOf = () => { const c = one('select lead_id from conversations where id = ?', conv.id); return c?.lead_id ? one('select * from leads where id = ? and deleted_at is null', c.lead_id) : null; };
   return {
     vars, firstName: first, brandId: channel.brand_id ?? 1,
-    history: () => all('select direction, body from messages where conversation_id = ? order by created_at desc, id desc limit 14', conv.id).reverse(),
+    // áudio transcrito entra como texto para a IA (antes ela via só "[mídia]" e respondia sem entender)
+    history: () => all("select direction, coalesce('[áudio] ' || transcript, body) body from messages where conversation_id = ? order by created_at desc, id desc limit 14", conv.id).reverse(),
     async send(text, buttons = [], fileId = null) {
       text = fillVars(text || '', contact).trim();
       buttons = (buttons || []).map((b) => String(b).trim()).filter(Boolean).slice(0, 3);

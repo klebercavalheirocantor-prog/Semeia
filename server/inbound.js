@@ -83,6 +83,8 @@ export function handleMessage(item) {
   if (!res) return null;
   emit('message', { conversation_id: res.conversationId, lead_id: res.leadId });
   if (item.direction === 'in' && item.ad) markAd(res, item.ad);
+  const esperaAudio = item.direction === 'in' && item.msg.kind === 'audio' && !!item.msg.media && !!groqKey(channel.brand_id);
+  let flowAudio = null;
   if (item.direction === 'in') {
     const r = onInbound(res.contactId, item.msg.body, now(), channel.brand_id);
     const camp = r === 'replied' ? one(`select r.campaign_id from campaign_recipients r join campaigns c on c.id = r.campaign_id
@@ -107,7 +109,10 @@ export function handleMessage(item) {
         emit('contact', { id: res.contactId });
       }
     }
-    if (!item.noFlow) res.flow = flowOnInbound({ conversationId: res.conversationId, text: item.msg.body, campaignId: camp?.campaign_id || null, newConversation: res.newConv, optout: r === 'optout', fromAd: !!item.ad, ad: item.ad || null });
+    const flow = (text) => flowOnInbound({ conversationId: res.conversationId, text, campaignId: camp?.campaign_id || null, newConversation: res.newConv, optout: r === 'optout', fromAd: !!item.ad, ad: item.ad || null });
+    // Áudio do cliente com a Groq ligada: o robô espera a transcrição para entender o que foi falado.
+    if (!item.noFlow && esperaAudio) flowAudio = flow;
+    else if (!item.noFlow) res.flow = flow(item.msg.body);
   }
   // Depois do commit: baixar mídia e buscar o nome do perfil, sem travar o webhook.
   if (item.msg.media) {
@@ -116,11 +121,12 @@ export function handleMessage(item) {
         run('update messages set file_id = ? where id = ?', fid, res.messageId);
         emit('message', { conversation_id: res.conversationId });
         // áudio do cliente: transcreve sozinho (se a chave da Groq estiver salva)
-        if (item.direction === 'in' && item.msg.kind === 'audio' && groqKey(channel.brand_id)) {
-          transcribeMessage(res.messageId).catch((e) => console.error('transcrição falhou', e.message));
+        if (esperaAudio) {
+          return transcribeMessage(res.messageId).then((t) => flowAudio?.(t.transcript))
+            .catch((e) => { console.error('transcrição falhou', e.message); flowAudio?.(item.msg.body); });
         }
       })
-      .catch((e) => run('update messages set error = ? where id = ?', `mídia: ${e.message}`, res.messageId));
+      .catch((e) => { run('update messages set error = ? where id = ?', `mídia: ${e.message}`, res.messageId); flowAudio?.(item.msg.body); });
   }
   if (res.created && channel.kind !== 'whatsapp') {
     fetchProfileName(channel, item.userId).then((name) => {
