@@ -101,7 +101,9 @@ function unwrap(m) {
 }
 const TYPES = [['conversation', 'chat'], ['extendedTextMessage', 'chat'], ['imageMessage', 'image'], ['videoMessage', 'video'],
   ['audioMessage', 'audio'], ['documentMessage', 'document'], ['stickerMessage', 'sticker'], ['locationMessage', 'location'],
-  ['liveLocationMessage', 'location'], ['buttonsResponseMessage', 'chat'], ['listResponseMessage', 'chat'], ['templateButtonReplyMessage', 'chat']];
+  ['liveLocationMessage', 'location'], ['buttonsResponseMessage', 'chat'], ['listResponseMessage', 'chat'], ['templateButtonReplyMessage', 'chat'],
+  ['contactMessage', 'chat'], ['contactsArrayMessage', 'chat']]; // cartão de contato vira texto com nome e telefone
+const cartao = (c) => `📇 Contato: ${c.displayName || ''} ${(c.vcard?.match(/waid=(\d+)/) || c.vcard?.match(/TEL[^:]*:([+\d ()-]+)/) || [])[1] || ''}`.trim();
 const MEDIA = { imageMessage: 1, videoMessage: 1, audioMessage: 1, documentMessage: 1, stickerMessage: 1 };
 
 export function describe(wm) {
@@ -111,7 +113,8 @@ export function describe(wm) {
   if (key === 'audioMessage' && m.audioMessage.ptt) type = 'ptt';
   const body = m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption
     || m.documentMessage?.caption || m.buttonsResponseMessage?.selectedDisplayText || m.listResponseMessage?.title
-    || m.templateButtonReplyMessage?.selectedDisplayText || '';
+    || m.templateButtonReplyMessage?.selectedDisplayText
+    || (m.contactMessage && cartao(m.contactMessage)) || (m.contactsArrayMessage?.contacts || []).map(cartao).join('\n') || '';
   const ctx = (key && m[key]?.contextInfo) || {};
   const ad = ctx.externalAdReply; // veio de anúncio "clique para WhatsApp"
   const ctwa = ad ? { sourceId: ad.sourceId || '', sourceUrl: ad.sourceUrl || '', title: ad.title || '', description: ad.body || '' } : null;
