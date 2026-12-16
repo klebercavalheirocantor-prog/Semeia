@@ -1,0 +1,46 @@
+// Limpeza diária: quem disse "não" à campanha sai do CRM; quem tem interesse ou já foi atendido por você fica.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-limpeza-'));
+const db = await import('../server/db.js');
+const { handleMessage } = await import('../server/inbound.js');
+const { createContact } = await import('../server/crm.js');
+const { limpezaCampanhas } = await import('../server/limpeza-campanha.js');
+
+const msg = (from, id, body) => ({ type: 'message', kind: 'whatsapp', channelExternalId: 'web-1', userId: from, userName: '', direction: 'in', noFlow: true,
+  msg: { kind: 'text', body, external_id: id } });
+
+test('limpeza: "não" sai, interesse e atendido por você ficam, SAIR fica bloqueado', () => db.inAccount(1, async () => {
+  db.setSetting('perfil', 'agrovox');
+  db.run("insert into channels(kind, name, external_id, config, created_at, brand_id) values('whatsapp', 'web-1', 'web-1', ?, ?, 1)", JSON.stringify({ mode: 'web' }), Date.now());
+  const camp = Number(db.run("insert into campaigns(name, channel, status, created_at, updated_at, brand_id, wa_channel_id) values('Apresentação', 'whatsapp', 'running', ?, ?, 1, 1)", Date.now(), Date.now()).lastInsertRowid);
+  const enviar = (nome, fone) => {
+    const id = createContact({ name: nome, phones: [fone] });
+    db.run("insert into campaign_recipients(campaign_id, contact_id, address, status, sent_at) values(?, ?, ?, 'sent', ?)", camp, id, fone, Date.now() - 60e3);
+    return id;
+  };
+  const nao = enviar('Ze Nao', '5566999990001');
+  const sim = enviar('Maria Sim', '5566999990002');
+  const atendido = enviar('Joao Atendido', '5566999990003');
+  const sair = enviar('Pedro Sair', '5566999990004');
+  handleMessage(msg('5566999990001', 'a1', 'não tenho interesse'));
+  handleMessage(msg('5566999990002', 'a2', 'quanto custa o sinal?'));
+  const r3 = handleMessage(msg('5566999990003', 'a3', 'não sei do que se trata'));
+  db.run("insert into messages(conversation_id, direction, kind, body, bot, status, created_at) values(?, 'out', 'text', 'Oi João, sou o Kleber', 0, 'sent', ?)", r3.conversationId, Date.now());
+  handleMessage(msg('5566999990004', 'a4', 'SAIR'));
+
+  const fake = async (t) => (/não tenho|não sei/.test(t.join(' ')) ? (/sei/.test(t.join(' ')) ? 'NAO_ENTENDEU' : 'NAO') : 'INTERESSE');
+  const rel = await limpezaCampanhas({ classificador: fake });
+  const vivo = (id) => !db.one('select deleted_at from contacts where id = ?', id).deleted_at;
+  assert.equal(vivo(nao), false, 'quem disse não sai do CRM');
+  assert.equal(db.one('select count(*) n from conversations where contact_id = ?', nao).n, 0);
+  assert.equal(vivo(sim), true, 'interesse fica');
+  assert.equal(vivo(atendido), true, 'você já respondeu: fica');
+  assert.equal(vivo(sair), true, 'SAIR fica no CRM como bloqueio');
+  assert.deepEqual(rel.map((x) => x.nome).sort(), ['Agro N Ze Nao', 'Pedro Sair']);
+  assert.equal((await limpezaCampanhas({ classificador: fake })).length, 0, 'não repete no dia seguinte');
+}));

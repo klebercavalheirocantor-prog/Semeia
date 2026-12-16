@@ -1,4 +1,5 @@
 import { podarBackups, livre, tamanho, KEEP_BACKUPS } from './disco.js'; // primeiro: libera disco antes de abrir os bancos
+import { limpezaDiaria } from './limpeza-campanha.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -95,6 +96,7 @@ function startJobs() {
   eachAccount(backup, 'backup');
   setInterval(() => eachAccount(backup, 'backup'), 60 * 60e3);
   setInterval(() => eachAccount(avisoDisco, 'aviso de disco'), 60 * 60e3);
+  setInterval(() => eachAccount(limpezaDiaria, 'limpeza das campanhas'), 20 * 60e3); // roda só às 21h de Brasília
   setInterval(() => eachAccount(() => run('delete from sessions where expires_at < ?', Date.now()), 'sessões'), 6 * 60 * 60e3);
   // Campanhas: confere a cada 2 s se alguma tem mensagem para sair (o ritmo de cada uma é respeitado lá dentro).
   setInterval(() => eachAccount(tickCampaigns, 'campanhas'), 2000);

@@ -405,6 +405,14 @@ export async function saveAgendaWeb(channel, phone, first, last) {
   return true;
 }
 
+// Tira o contato da agenda do celular deste número.
+export async function removeAgendaWeb(channel, phone) {
+  const s = sess(channel.id);
+  if (s?.state !== 'ready' || !s.client?.removeAddressbookContact) return false;
+  await s.client.removeAddressbookContact(String(phone));
+  return true;
+}
+
 // Só registra o que você mandou pelo celular em conversas que já estão no CRM (conversas pessoais ficam de fora).
 // O que o próprio CRM enviou já está gravado com o mesmo id e é ignorado.
 async function onOwn(channelId, msg) {

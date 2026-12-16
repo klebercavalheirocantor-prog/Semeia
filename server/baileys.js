@@ -366,6 +366,11 @@ export class Client extends EventEmitter {
     await this.sock.addOrEditContact(`${phone}@s.whatsapp.net`, { fullName: `${first} ${last}`.trim(), firstName: first, saveOnPrimaryAddressbook: true });
   }
 
+  async removeAddressbookContact(phone) {
+    if (typeof this.sock?.removeContact !== 'function') return;
+    await this.sock.removeContact(`${phone}@s.whatsapp.net`);
+  }
+
   async logout() {
     this.closed = true;
     clearInterval(this.deafTimer);
