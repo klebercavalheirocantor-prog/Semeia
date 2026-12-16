@@ -1812,7 +1812,11 @@ app.post('/api/admin/disco/limpar', (req, res) => {
   const semRegistro = fs.readdirSync(uploadDir()).filter((n) => { if (conhecidos.has(n)) return false; const st = fs.statSync(path.join(uploadDir(), n)); return st.isFile() && st.mtimeMs < limite; });
   const mb = Math.round((soltos.reduce((a, f) => a + tamanho(path.join(uploadDir(), f.path)), 0) + semRegistro.reduce((a, n) => a + tamanho(path.join(uploadDir(), n)), 0)) / 1e6);
   if (req.body?.apagar) {
-    for (const f of soltos) { fs.rmSync(path.join(uploadDir(), f.path), { force: true }); run('delete from files where id = ?', f.id); }
+    for (const f of soltos) {
+      run('delete from files where id = ?', f.id);
+      // o mesmo arquivo pode servir a outro registro (arquivo repetido não é gravado duas vezes)
+      if (!one('select 1 from files where path = ?', f.path)) fs.rmSync(path.join(uploadDir(), f.path), { force: true });
+    }
     for (const n of semRegistro) fs.rmSync(path.join(uploadDir(), n), { force: true });
   }
   res.json({ arquivos: soltos.length + semRegistro.length, mb, apagado: !!req.body?.apagar, livre_mb: Math.round((livre(uploadDir()) || 0) / 1e6) });

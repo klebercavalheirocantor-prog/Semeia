@@ -4,7 +4,7 @@ import { sendWeb, webStatus } from './waweb.js';
 import { sendMail } from './mailbox.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getSetting, run, now, uploadDir } from './db.js';
+import { getSetting, run, all, now, uploadDir } from './db.js';
 
 const graph = (p) => `https://graph.facebook.com/${getSetting('meta', {}).graph_version || 'v23.0'}/${p}`;
 
@@ -73,10 +73,14 @@ async function graphFetch(url, token, init = {}) {
   return data;
 }
 
+// Arquivo igual a um que já está no disco (o mesmo vídeo mandado para vários clientes, a mesma tabela de preço)
+// não é gravado de novo: o registro novo aponta para o arquivo que já existe.
 function saveFile(buf, name, mime) {
   const safe = String(name || 'arquivo').replace(/[^\w.\-]+/g, '_').slice(-80);
-  const rel = `${now()}-${crypto.randomBytes(4).toString('hex')}-${safe}`;
-  fs.writeFileSync(path.join(uploadDir(), rel), buf);
+  const igual = all('select path from files where size = ? order by id desc limit 20', buf.length)
+    .find((f) => { try { return fs.readFileSync(path.join(uploadDir(), f.path)).equals(buf); } catch { return false; } });
+  const rel = igual?.path || `${now()}-${crypto.randomBytes(4).toString('hex')}-${safe}`;
+  if (!igual) fs.writeFileSync(path.join(uploadDir(), rel), buf);
   return Number(run('insert into files(name, mime, size, path, created_at) values(?, ?, ?, ?, ?)', safe, mime || 'application/octet-stream', buf.length, rel, now()).lastInsertRowid);
 }
 export { saveFile };

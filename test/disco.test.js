@@ -17,3 +17,18 @@ test('podarBackups deixa só as 3 cópias mais novas', () => {
   assert.equal(tamanho(d), 30);
   assert.equal(podarBackups(path.join(d, 'nada')), 0);
 });
+
+test('arquivo repetido não é gravado duas vezes', async () => {
+  const db = await import('../server/db.js');
+  const { saveFile } = await import('../server/meta.js');
+  db.inAccount(1, () => {
+    const a = saveFile(Buffer.from('video-demo'), 'demo.mp4', 'video/mp4');
+    const b = saveFile(Buffer.from('video-demo'), 'outro.mp4', 'video/mp4');
+    const c = saveFile(Buffer.from('outro-video'), 'demo.mp4', 'video/mp4');
+    const p = (id) => db.one('select path from files where id = ?', id).path;
+    assert.notEqual(a, b);
+    assert.equal(p(a), p(b));
+    assert.notEqual(p(a), p(c));
+    assert.equal(fs.readdirSync(db.uploadDir()).length, 2);
+  });
+});

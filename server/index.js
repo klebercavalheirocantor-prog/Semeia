@@ -76,11 +76,25 @@ function backup() {
   podarBackups(accountDir(), KEEP_BACKUPS);
   console.log('backup salvo:', file);
 }
+// Disco quase cheio (menos de 500 MB livres): avisa o administrador por e-mail, no máximo a cada 12 h.
+// Com o disco cheio o CRM para de gravar mensagens e campanhas.
+let ultimoAvisoDisco = 0;
+async function avisoDisco() {
+  const free = livre(accountDir());
+  if (free === null || free > 500e6 || Date.now() - ultimoAvisoDisco < 12 * 3600e3) return;
+  ultimoAvisoDisco = Date.now();
+  const to = one('select email from users where is_admin = 1 and is_active = 1 order by id limit 1')?.email;
+  if (!to) return;
+  const { sendEmail } = await import('./outbound.js');
+  await sendEmail({ to, subject: 'Fechaê: o disco do servidor está quase cheio', unsubscribe: false,
+    text: `Sobram só ${Math.round(free / 1e6)} MB no disco. Quando encher, o CRM para de gravar mensagens e campanhas. Peça a limpeza de fotos e vídeos antigos.` }).catch((e) => console.error('aviso de disco:', e.message));
+}
 // Trabalho de fundo (WhatsApp, campanhas, fluxos, e-mail, backup): só depois de ser o único Semeia ligado nesta pasta.
 // Cada tarefa roda em todas as empresas, uma de cada vez.
 function startJobs() {
   eachAccount(backup, 'backup');
   setInterval(() => eachAccount(backup, 'backup'), 60 * 60e3);
+  setInterval(() => eachAccount(avisoDisco, 'aviso de disco'), 60 * 60e3);
   setInterval(() => eachAccount(() => run('delete from sessions where expires_at < ?', Date.now()), 'sessões'), 6 * 60 * 60e3);
   // Campanhas: confere a cada 2 s se alguma tem mensagem para sair (o ritmo de cada uma é respeitado lá dentro).
   setInterval(() => eachAccount(tickCampaigns, 'campanhas'), 2000);
