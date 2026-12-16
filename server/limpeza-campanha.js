@@ -38,7 +38,8 @@ function apagarDoCrm(contactId) {
   });
 }
 
-export async function limpezaCampanhas({ agora = now(), classificador = classificar } = {}) {
+// simular: só diz o que faria (não apaga, não tira da agenda e não marca como visto).
+export async function limpezaCampanhas({ agora = now(), classificador = classificar, simular = false } = {}) {
   const feitos = new Set(getSetting('limpeza_campanha_feitos', []));
   const rows = all(`select cr.id, cr.contact_id, cr.address, cr.status, cr.sent_at, c.wa_channel_id, c.brand_id, ct.name
     from campaign_recipients cr join campaigns c on c.id = cr.campaign_id join contacts ct on ct.id = cr.contact_id
@@ -58,18 +59,20 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
     const channel = one('select * from channels where id = ?', r.wa_channel_id);
     const textos = conv ? all("select coalesce(transcript, body) t from messages where conversation_id = ? and direction = 'in' and created_at > ? order by id", conv.id, r.sent_at || 0).map((m) => m.t).filter(Boolean) : [];
     if (r.status === 'optout') {
-      if (channel) await removeAgendaWeb(channel, r.address).catch(() => false);
+      if (channel && !simular) await removeAgendaWeb(channel, r.address).catch(() => false);
       relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: 'pediu para sair: tirado da agenda (fica bloqueado no CRM)' });
       continue;
     }
     if (!textos.length) continue;
     const tipo = await classificador(textos, r.brand_id || 1).catch(() => 'OUTRO');
-    if (tipo !== 'NAO' && tipo !== 'NAO_ENTENDEU') continue;
-    if (channel) await removeAgendaWeb(channel, r.address).catch(() => false);
-    apagarDoCrm(r.contact_id);
+    if (tipo !== 'NAO' && tipo !== 'NAO_ENTENDEU') { if (simular) relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: `fica (${tipo})` }); continue; }
+    if (!simular) {
+      if (channel) await removeAgendaWeb(channel, r.address).catch(() => false);
+      apagarDoCrm(r.contact_id);
+    }
     relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: tipo === 'NAO' ? 'disse que não: apagado do CRM e da agenda' : 'não entendeu do que se trata: apagado do CRM e da agenda' });
   }
-  setSetting('limpeza_campanha_feitos', [...feitos].slice(-5000));
+  if (!simular) setSetting('limpeza_campanha_feitos', [...feitos].slice(-5000));
   return relatorio;
 }
 

@@ -1822,6 +1822,13 @@ app.post('/api/admin/disco/limpar', (req, res) => {
   res.json({ arquivos: soltos.length + semRegistro.length, mb, apagado: !!req.body?.apagar, livre_mb: Math.round((livre(uploadDir()) || 0) / 1e6) });
 });
 
+// Roda agora a limpeza das campanhas de WhatsApp (a mesma das 21h). {simular: true} só mostra o que faria.
+app.post('/api/admin/limpeza-campanhas', async (req, res) => {
+  admin(req);
+  const { limpezaCampanhas } = await import('./limpeza-campanha.js');
+  res.json(await limpezaCampanhas({ simular: !!req.body?.simular }));
+});
+
 // ---------- erros
 app.use('/api', (req, res) => res.status(404).json({ error: 'Rota não encontrada' }));
 app.use((err, req, res, next) => {
