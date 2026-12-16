@@ -44,3 +44,13 @@ test('limpeza: "não" sai, interesse e atendido por você ficam, SAIR fica bloqu
   assert.deepEqual(rel.map((x) => x.nome).sort(), ['Agro N Ze Nao', 'Pedro Sair']);
   assert.equal((await limpezaCampanhas({ classificador: fake })).length, 0, 'não repete no dia seguinte');
 }));
+
+test('lerClasse entende acento, minúscula e explicação', async () => {
+  const { lerClasse } = await import('../server/limpeza-campanha.js');
+  assert.equal(lerClasse('NÃO_ENTENDEU'), 'NAO_ENTENDEU');
+  assert.equal(lerClasse('Não entendeu'), 'NAO_ENTENDEU');
+  assert.equal(lerClasse('INTERESSE.\n\nO cliente pergunta preço'), 'INTERESSE');
+  assert.equal(lerClasse('NÃO'), 'NAO');
+  assert.equal(lerClasse('automática'), 'AUTOMATICA');
+  assert.equal(lerClasse('???'), 'OUTRO');
+});

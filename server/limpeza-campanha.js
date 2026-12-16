@@ -10,7 +10,6 @@ import { all, one, run, tx, now, getSetting, setSetting } from './db.js';
 import { claude } from './ai.js';
 import { removeAgendaWeb } from './waweb.js';
 
-const CLASSES = ['INTERESSE', 'NAO', 'NAO_ENTENDEU', 'AUTOMATICA', 'OUTRO'];
 const SYSTEM = `Você classifica a resposta de um contato a uma mensagem de venda da AgroVox (sinal de GPS, piloto automático e reparo para máquinas agrícolas).
 Responda só com UMA palavra:
 INTERESSE = quer saber mais, pergunta preço, diz que tem máquina/antena/monitor, manda modelo ou foto, pede para falar depois;
@@ -20,9 +19,14 @@ AUTOMATICA = mensagem automática de empresa (boas-vindas, horário de atendimen
 OUTRO = qualquer outra coisa.`;
 
 export async function classificar(textos, brandId = 1) {
-  const r = String(await claude({ system: SYSTEM, messages: [{ role: 'user', content: textos.join('\n').slice(0, 1500) }], maxTokens: 10, brandId }))
-    .toUpperCase().replace(/[^A-Z_]/g, '');
-  return CLASSES.includes(r) ? r : 'OUTRO';
+  return lerClasse(await claude({ system: SYSTEM, messages: [{ role: 'user', content: textos.join('\n').slice(0, 1500) }], maxTokens: 20, brandId }));
+}
+
+// A IA às vezes responde "NÃO_ENTENDEU", "Não entendeu" ou "INTERESSE." com explicação: vale a primeira classe que aparecer.
+export function lerClasse(txt) {
+  const t = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const m = t.match(/NAO[_ ]ENTENDEU|INTERESSE|AUTOMATICA|NAO|OUTRO/);
+  return m ? m[0].replace(' ', '_') : 'OUTRO';
 }
 
 // Apaga o contato do CRM: conversas, leads do começo do funil, telefones e e-mails (o contato fica marcado como apagado).
