@@ -1827,6 +1827,14 @@ app.post('/api/admin/limpeza-campanhas', async (req, res) => {
   admin(req);
   const { limpezaCampanhas, bloquearIa } = await import('./limpeza-campanha.js');
   if (Array.isArray(req.body?.bloquear)) { bloquearIa(req.body.bloquear); return res.json({ ok: true }); } // telefones já apagados: IA não responde se voltarem
+  if (Array.isArray(req.body?.remover)) { // telefones já apagados do CRM: tira da agenda do celular e bloqueia a IA
+    const { removeAgendaWeb } = await import('./waweb.js');
+    bloquearIa(req.body.remover);
+    const ch = one("select * from channels where kind = 'whatsapp' order by id limit 1");
+    const tirados = [];
+    for (const f of req.body.remover) if (ch && await removeAgendaWeb(ch, String(f).replace(/\D/g, '')).catch(() => false)) tirados.push(f);
+    return res.json({ ok: true, tirados });
+  }
   res.json(await limpezaCampanhas({ simular: !!req.body?.simular }));
 });
 
