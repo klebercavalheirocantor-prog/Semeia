@@ -1825,7 +1825,8 @@ app.post('/api/admin/disco/limpar', (req, res) => {
 // Roda agora a limpeza das campanhas de WhatsApp (a mesma das 21h). {simular: true} só mostra o que faria.
 app.post('/api/admin/limpeza-campanhas', async (req, res) => {
   admin(req);
-  const { limpezaCampanhas } = await import('./limpeza-campanha.js');
+  const { limpezaCampanhas, bloquearIa } = await import('./limpeza-campanha.js');
+  if (Array.isArray(req.body?.bloquear)) { bloquearIa(req.body.bloquear); return res.json({ ok: true }); } // telefones já apagados: IA não responde se voltarem
   res.json(await limpezaCampanhas({ simular: !!req.body?.simular }));
 });
 

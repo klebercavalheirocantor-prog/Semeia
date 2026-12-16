@@ -43,6 +43,12 @@ test('limpeza: "não" sai, interesse e atendido por você ficam, SAIR fica bloqu
   assert.equal(vivo(sair), true, 'SAIR fica no CRM como bloqueio');
   assert.deepEqual(rel.map((x) => x.nome).sort(), ['Agro N Ze Nao', 'Pedro Sair']);
   assert.equal((await limpezaCampanhas({ classificador: fake })).length, 0, 'não repete no dia seguinte');
+  const temSoHumano = (id) => !!db.one("select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ? and t.name = 'Só humano'", id);
+  assert.equal(temSoHumano(sair), true, 'quem pediu SAIR: IA não responde mais');
+  const volta = handleMessage(msg('5566999990001', 'a9', 'oi de novo'));
+  const novo = db.one('select contact_id from conversations where id = ?', volta.conversationId).contact_id;
+  assert.notEqual(novo, nao);
+  assert.equal(temSoHumano(novo), true, 'apagado que volta a escrever: IA não responde');
 }));
 
 test('lerClasse entende acento, minúscula e explicação', async () => {

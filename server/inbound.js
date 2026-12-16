@@ -1,6 +1,6 @@
-import { one, all, run, now, tx } from './db.js';
+import { one, all, run, now, tx, getSetting } from './db.js';
 import { emit } from './bus.js';
-import { createContact, createLead, findContactByPoint, firstStage, openLeadOf, firstPipelineOf, logEvent } from './crm.js';
+import { createContact, createLead, findContactByPoint, firstStage, openLeadOf, firstPipelineOf, logEvent, normPhone, setTags } from './crm.js';
 import { downloadMedia, fetchProfileName } from './meta.js';
 import { onInbound, REPLY_WINDOW_MS } from './campaigns.js';
 import { flowOnInbound } from './flows.js';
@@ -44,6 +44,8 @@ export function handleMessage(item) {
         contactId = createContact({ name: placeholder, phones: channel.kind === 'whatsapp' && /^\d{10,13}$/.test(item.userId) ? [item.userId] : [], // 14+ dígitos = código interno (LID), não telefone
           emails: channel.kind === 'email' ? [item.userId] : [] });
         created = true;
+        // Apagado pela limpeza das campanhas e voltou a escrever: a IA não responde, quem responde é o dono.
+        if (channel.kind === 'whatsapp' && getSetting('ia_bloqueados', []).includes(normPhone(item.userId))) setTags('contact', contactId, ['Só humano']);
       }
       const own = isOwnNumber(channel, item.userId);
       let lead = own ? null : openLeadOf(contactId, channel.brand_id);

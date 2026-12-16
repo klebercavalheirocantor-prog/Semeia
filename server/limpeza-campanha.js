@@ -9,6 +9,7 @@
 import { all, one, run, tx, now, getSetting, setSetting } from './db.js';
 import { claude } from './ai.js';
 import { removeAgendaWeb } from './waweb.js';
+import { normPhone, setTags } from './crm.js';
 
 const SYSTEM = `Você classifica a resposta de um contato a uma mensagem de venda da AgroVox (sinal de GPS, piloto automático e reparo para máquinas agrícolas).
 Responda só com UMA palavra:
@@ -30,7 +31,15 @@ export function lerClasse(txt) {
 }
 
 // Apaga o contato do CRM: conversas, leads do começo do funil, telefones e e-mails (o contato fica marcado como apagado).
+// Telefone fica guardado: se a pessoa escrever de novo, o contato novo nasce com "Só humano" (a IA não responde).
+export function bloquearIa(phones) {
+  const lista = new Set(getSetting('ia_bloqueados', []));
+  for (const p of phones) if (p) lista.add(normPhone(p));
+  setSetting('ia_bloqueados', [...lista].slice(-20000));
+}
+
 function apagarDoCrm(contactId) {
+  bloquearIa(all("select value_norm v from contact_points where contact_id = ? and kind = 'phone'", contactId).map((r) => r.v));
   tx(() => {
     for (const l of all('select l.id, l.stage_id from leads l join lead_contacts lc on lc.lead_id = l.id where lc.contact_id = ? and l.deleted_at is null', contactId)) {
       const primeiras = all('select id from stages where pipeline_id = (select pipeline_id from stages where id = ?) order by sort limit 2', l.stage_id).map((s) => s.id);
@@ -64,6 +73,10 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
     const textos = conv ? all("select coalesce(transcript, body) t from messages where conversation_id = ? and direction = 'in' and created_at > ? order by id", conv.id, r.sent_at || 0).map((m) => m.t).filter(Boolean) : [];
     if (r.status === 'optout') {
       if (channel && !simular) await removeAgendaWeb(channel, r.address).catch(() => false);
+      if (!simular) { // pediu para sair: fica no CRM, mas a IA não responde mais
+        const tags = all("select t.name from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ?", r.contact_id).map((t) => t.name);
+        setTags('contact', r.contact_id, [...new Set([...tags, 'Só humano'])]);
+      }
       relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: 'pediu para sair: tirado da agenda (fica bloqueado no CRM)' });
       continue;
     }
