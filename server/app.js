@@ -1838,7 +1838,7 @@ app.post('/api/admin/limpeza-campanhas', async (req, res) => {
     for (const f of req.body.remover) if (ch && await removeAgendaWeb(ch, String(f).replace(/\D/g, '')).catch(() => false)) tirados.push(f);
     return res.json({ ok: true, tirados });
   }
-  res.json(await limpezaCampanhas({ simular: !!req.body?.simular }));
+  res.json(await limpezaCampanhas({ simular: !!req.body?.simular, dias: Math.min(30, Number(req.body?.dias) || 2), rever: !!req.body?.rever }));
 });
 
 // ---------- erros

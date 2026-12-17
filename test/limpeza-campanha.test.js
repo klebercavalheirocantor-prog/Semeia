@@ -58,5 +58,6 @@ test('lerClasse entende acento, minúscula e explicação', async () => {
   assert.equal(lerClasse('INTERESSE.\n\nO cliente pergunta preço'), 'INTERESSE');
   assert.equal(lerClasse('NÃO'), 'NAO');
   assert.equal(lerClasse('automática'), 'AUTOMATICA');
+  assert.equal(lerClasse('LIXO - responde em inglês'), 'LIXO');
   assert.equal(lerClasse('???'), 'OUTRO');
 });

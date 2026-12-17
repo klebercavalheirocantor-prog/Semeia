@@ -3,6 +3,7 @@
 //  - respondeu que não quer / não trabalha com isso / número errado (NAO) ou não sabe do que se trata (NAO_ENTENDEU):
 //    sai do CRM (contato, conversa e lead do começo do funil) e da agenda do celular;
 //  - pediu SAIR/PARAR: sai da agenda do celular, mas fica no CRM como bloqueio (senão uma importação futura mandaria de novo);
+//  - número do Brasil respondendo em inglês, golpe, ou áudio/texto sem nada a ver (LIXO): sai igual ao NAO (pedido de 17/12);
 //  - quem mostrou interesse, mensagem automática de empresa ou outra coisa: fica.
 // Fica de fora quem você já respondeu na conversa ou cujo lead já passou do "Primeiro contato".
 // A lista do que foi feito vai por e-mail ao administrador (a cópia fora do CRM).
@@ -17,16 +18,18 @@ INTERESSE = quer saber mais, pergunta preço, diz que tem máquina/antena/monito
 NAO = não quer, não tem interesse, não trabalha com agro, número errado, reclamou da mensagem, "não obrigado";
 NAO_ENTENDEU = pergunta quem é, do que se trata ou diz que não sabe o que é, sem mostrar interesse;
 AUTOMATICA = mensagem automática de empresa (boas-vindas, horário de atendimento, "logo retornaremos");
+LIXO = número do Brasil (+55) respondendo em inglês ou outra língua estrangeira (quase sempre golpe ou robô), golpe, propaganda, corrente, ou áudio/texto que não tem nada a ver com a mensagem;
 OUTRO = qualquer outra coisa.`;
 
-export async function classificar(textos, brandId = 1) {
-  return lerClasse(await claude({ system: SYSTEM, messages: [{ role: 'user', content: textos.join('\n').slice(0, 1500) }], maxTokens: 20, brandId }));
+export async function classificar(textos, brandId = 1, fone = '') {
+  const content = `Número do contato: +${fone}\nResposta:\n${textos.join('\n')}`.slice(0, 1500);
+  return lerClasse(await claude({ system: SYSTEM, messages: [{ role: 'user', content }], maxTokens: 20, brandId }));
 }
 
 // A IA às vezes responde "NÃO_ENTENDEU", "Não entendeu" ou "INTERESSE." com explicação: vale a primeira classe que aparecer.
 export function lerClasse(txt) {
   const t = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-  const m = t.match(/NAO[_ ]ENTENDEU|INTERESSE|AUTOMATICA|NAO|OUTRO/);
+  const m = t.match(/NAO[_ ]ENTENDEU|INTERESSE|AUTOMATICA|LIXO|NAO|OUTRO/);
   return m ? m[0].replace(' ', '_') : 'OUTRO';
 }
 
@@ -52,12 +55,13 @@ function apagarDoCrm(contactId) {
 }
 
 // simular: só diz o que faria (não apaga, não tira da agenda e não marca como visto).
-export async function limpezaCampanhas({ agora = now(), classificador = classificar, simular = false } = {}) {
+// dias: até quantos dias atrás olhar (padrão 2). rever: olha de novo quem já foi visto (para aplicar uma regra nova ao passado).
+export async function limpezaCampanhas({ agora = now(), classificador = classificar, simular = false, dias = 2, rever = false } = {}) {
   const feitos = new Set(getSetting('limpeza_campanha_feitos', []));
   const rows = all(`select cr.id, cr.contact_id, cr.address, cr.status, cr.sent_at, c.wa_channel_id, c.brand_id, ct.name
     from campaign_recipients cr join campaigns c on c.id = cr.campaign_id join contacts ct on ct.id = cr.contact_id
     where c.channel = 'whatsapp' and cr.status in ('replied', 'optout') and coalesce(cr.replied_at, cr.sent_at) > ? and ct.deleted_at is null`,
-  agora - 48 * 3600e3).filter((r) => !feitos.has(r.id));
+  agora - dias * 24 * 3600e3).filter((r) => rever || !feitos.has(r.id));
   const relatorio = [];
   for (const r of rows) {
     feitos.add(r.id);
@@ -81,13 +85,13 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
       continue;
     }
     if (!textos.length) continue;
-    const tipo = await classificador(textos, r.brand_id || 1).catch(() => 'OUTRO');
-    if (tipo !== 'NAO' && tipo !== 'NAO_ENTENDEU') { if (simular) relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: `fica (${tipo})` }); continue; }
+    const tipo = await classificador(textos, r.brand_id || 1, r.address).catch(() => 'OUTRO');
+    if (!['NAO', 'NAO_ENTENDEU', 'LIXO'].includes(tipo)) { if (simular) relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: `fica (${tipo})` }); continue; }
     if (!simular) {
       if (channel) await removeAgendaWeb(channel, r.address).catch(() => false);
       apagarDoCrm(r.contact_id);
     }
-    relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: tipo === 'NAO' ? 'disse que não: apagado do CRM e da agenda' : 'não entendeu do que se trata: apagado do CRM e da agenda' });
+    relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: { NAO: 'disse que não', NAO_ENTENDEU: 'não entendeu do que se trata', LIXO: 'inglês/golpe/nada a ver' }[tipo] + ': apagado do CRM e da agenda' });
   }
   if (!simular) setSetting('limpeza_campanha_feitos', [...feitos].slice(-5000));
   return relatorio;
