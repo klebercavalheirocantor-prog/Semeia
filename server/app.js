@@ -1071,7 +1071,7 @@ app.post('/api/messages/:id/translate', async (req, res) => {
 // Refaz o nome dos contatos que vieram de anúncio ("Agro Piloto PY Juan") no CRM e na agenda do celular.
 // todos: true -> todos os contatos com nome de anúncio, de qualquer data (ex.: trocar "Agro Sinal" por "Agro"); roda em
 // segundo plano e só regrava na agenda quem mudou de nome.
-async function refazerAgenda(rows, todos) {
+async function refazerAgenda(rows, todos, forcar = false) {
   let renomeados = 0, agenda = 0;
   const vistos = new Set();
   for (const r of rows) {
@@ -1092,9 +1092,9 @@ async function refazerAgenda(rows, todos) {
       renomeados++;
     }
     const ch = one('select * from channels where id = ?', r.channel_id);
-    if ((mudou || !todos) && /^\d{10,13}$/.test(r.phone || '') && isWeb(ch)) {
+    if ((mudou || !todos || forcar) && /^\d{10,13}$/.test(r.phone || '') && isWeb(ch)) {
       try { if (await saveAgendaWeb(ch, r.phone, p.first, p.last)) agenda++; } catch (e) { console.error('agenda', e.message); }
-      if (todos) await new Promise((ok) => setTimeout(ok, 400)); // sem pressa: não sobrecarrega o WhatsApp
+      if (todos) await new Promise((ok) => setTimeout(ok, forcar ? 1500 : 400)); // sem pressa: não sobrecarrega o WhatsApp
     }
   }
   if (renomeados) emit('contact', {});
@@ -1115,7 +1115,8 @@ app.post('/api/admin/agenda-anuncios', async (req, res) => {
       where ct.deleted_at is null and lower(ct.name) like 'agro %' and not exists (select 1 from conversations cv where cv.contact_id = ct.id)`, ch1.id, req.brand) : [];
     const rows = [...all(`${base} where ch.kind = 'whatsapp' and ct.deleted_at is null and lower(ct.name) like 'agro %'
       order by cv.last_message_at desc`), ...semConversa];
-    const job = bound(() => refazerAgenda(rows, true).then((r) => console.log('agenda: refeita', JSON.stringify(r)))
+    // forcar: grava de novo na agenda mesmo quem o CRM já tinha renomeado (celular ficou com o nome antigo, ex. "Agro Sinal")
+    const job = bound(() => refazerAgenda(rows, true, req.body?.forcar === true).then((r) => console.log('agenda: refeita', JSON.stringify(r)))
       .catch((e) => console.error('agenda: refazer', e.message)));
     job();
     return res.json({ contatos: new Set(rows.map((r) => r.id)).size, emSegundoPlano: true });
