@@ -4,7 +4,7 @@ import { LossModal } from './leads.js';
 
 // Filtro rápido por número: só aparecem os grupos que têm canal (EUA aparece quando houver número com tradução para inglês).
 const VIA = [['br', '🇧🇷 Brasil'], ['es', '🇵🇾 Espanhol'], ['en', '🇺🇸 EUA'], ['email', '✉ E-mail']];
-const FILTERS = [['open', 'Abertas'], ['waiting', 'Aguardando resposta'], ['unread', 'Não lidas'], ['mine', 'Minhas'], ['closed', 'Fechadas']];
+const FILTERS = [['open', 'Abertas'], ['hot', '🔴 Em negociação'], ['waiting', 'Aguardando resposta'], ['unread', 'Não lidas'], ['mine', 'Minhas'], ['closed', 'Fechadas']];
 
 function LinkLeadModal({ convId, onClose }) {
   const [q, setQ] = useState('');
@@ -63,6 +63,8 @@ function Conversation({ id }) {
         <span class="chat-avatar" aria-hidden="true" style=${`--h:${hue(c.contact.name)}`}>${initials(c.contact.name)}</span>
         <div class="grow" style="min-width:0"><div class="ellipsis row" style="gap:6px"><strong class="ellipsis">${c.contact.name}</strong><${Channel} kind=${c.channel.kind} /></div>
           <div class="xs muted ellipsis">${c.contact.phones[0] || c.channel.name}${c.lead ? html` · <a href=${`#/lead/${c.lead.id}`}>${c.lead.name}</a>` : ''}</div></div>
+        <button class=${`btn sm ${c.priority ? 'danger' : ''}`} title="Cliente quente: fica na aba Em negociação" aria-pressed=${!!c.priority}
+          onClick=${() => patch(`/conversations/${id}`, { priority: !c.priority }).then(reload).catch(fail)}>${c.priority ? '🔴 Em negociação' : '○ Marcar em negociação'}</button>
         ${c.status === 'open' ? html`<button class="btn sm" onClick=${() => patch(`/conversations/${id}`, { status: 'closed' }).then(reload).catch(fail)}>Encerrar conversa</button>`
           : html`<button class="btn sm" onClick=${() => patch(`/conversations/${id}`, { status: 'open' }).then(reload).catch(fail)}>Reabrir</button>`}
         ${B().user.is_admin && html`<button class="btn danger sm" title="Excluir conversa" onClick=${() => setAskDel(true)}>Excluir</button>`}
@@ -126,7 +128,7 @@ export function InboxPage({ id, query }) {
         ${(data || []).map((c) => html`<a class="conv-item ${c.unread ? 'unread' : ''}" href=${`#/chats/${c.id}`} aria-current=${String(c.id) === String(id) ? 'page' : null}>
           <${Channel} kind=${c.channel} />
           <div class="grow" style="min-width:0">
-            <div class="row"><span class="name grow ellipsis">${c.contact_name}</span><span class="xs muted">${ago(c.last_message_at)}</span></div>
+            <div class="row"><span class="name grow ellipsis">${c.priority ? html`<span class="hot" title="Em negociação">●</span> ` : ''}${c.contact_name}</span><span class="xs muted">${ago(c.last_message_at)}</span></div>
             <div class="row small muted"><span class="grow ellipsis">${c.last_msg?.dir === 'out' ? 'Você: ' : ''}${vcard(c.last_msg?.body) ? `👤 ${vcard(c.last_msg.body).name}` : c.last_msg?.body || (c.last_msg ? '[mídia]' : '')}</span>
               ${c.unread > 0 && html`<span class="badge">${c.unread}</span>`}</div>
             <div class="xs muted ellipsis">${stageById(c.stage_id)?.name || 'Sem lead'}${c.responsible_id ? ` · ${userName(c.responsible_id)}` : ''}</div>

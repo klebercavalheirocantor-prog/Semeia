@@ -159,6 +159,16 @@ test('responder envia pela Cloud API, assume o lead e o status só avança', asy
   assert.equal(one('select status from messages where id = ?', r.body.id).status, 'read');
 });
 
+test('marcar conversa em negociação: aparece só na aba própria', async () => {
+  const conv = one("select * from conversations where external_id = '551199998888'");
+  const hot = async () => (await call('admin', 'GET', '/api/conversations?filter=hot')).body.map((c) => c.id);
+  assert.deepEqual(await hot(), []);
+  assert.equal((await call('admin', 'PATCH', `/api/conversations/${conv.id}`, { priority: true })).status, 200);
+  assert.deepEqual(await hot(), [conv.id]);
+  await call('admin', 'PATCH', `/api/conversations/${conv.id}`, { priority: false });
+  assert.deepEqual(await hot(), []);
+});
+
 test('aceitar conversa nova move o lead para a primeira etapa', async () => {
   const conv = one("select * from conversations where external_id = '551199998888'");
   assert.equal((await call('admin', 'POST', `/api/conversations/${conv.id}/accept`)).status, 200);

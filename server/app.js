@@ -1006,6 +1006,7 @@ app.get('/api/conversations', (req, res) => {
   if (f === 'closed') where.push("c.status = 'closed'");
   else where.push("c.status = 'open'");
   if (f === 'unread') where.push('c.unread > 0');
+  if (f === 'hot') where.push('c.priority = 1'); // em negociação: marcada à mão
   if (f === 'mine') { where.push('(l.responsible_id = ? or c.assigned_id = ?)'); p.push(req.user.id, req.user.id); }
   if (f === 'waiting') where.push("(select direction from messages m where m.conversation_id = c.id order by m.created_at desc, m.id desc limit 1) = 'in'");
   if (req.query.via) { // filtro rápido por número: br, es, en ou email
@@ -1017,7 +1018,7 @@ app.get('/api/conversations', (req, res) => {
     where.push('(ct.name like ? or l.name like ? or exists (select 1 from messages m where m.conversation_id = c.id and m.body like ?))');
     p.push(like(req.query.q), like(req.query.q), like(req.query.q));
   }
-  res.json(all(`select c.id, c.status, c.unread, c.last_message_at, c.last_inbound_at, c.lead_id, c.contact_id, ch.kind channel, ch.name channel_name, ct.name contact_name,
+  res.json(all(`select c.id, c.status, c.unread, c.priority, c.last_message_at, c.last_inbound_at, c.lead_id, c.contact_id, ch.kind channel, ch.name channel_name, ct.name contact_name,
     l.name lead_name, l.stage_id, l.responsible_id,
     (select json_object('body', case when m.deleted_at then '🚫 Mensagem apagada' else m.body end, 'kind', m.kind, 'dir', m.direction, 'status', m.status) from messages m where m.conversation_id = c.id order by m.created_at desc, m.id desc limit 1) last_msg
     from conversations c join channels ch on ch.id = c.channel_id join contacts ct on ct.id = c.contact_id left join leads l on l.id = c.lead_id and l.deleted_at is null
@@ -1288,6 +1289,7 @@ app.patch('/api/conversations/:id', (req, res) => {
     run("update conversations set status = 'open' where id = ?", c.id);
   }
   if ('assigned_id' in b) run('update conversations set assigned_id = ? where id = ?', b.assigned_id || null, c.id);
+  if ('priority' in b) run('update conversations set priority = ? where id = ?', b.priority ? 1 : 0, c.id);
   emit('message', { conversation_id: c.id, lead_id: c.lead_id });
   res.json({ ok: true });
 });

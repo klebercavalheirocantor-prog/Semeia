@@ -512,3 +512,4 @@ fieldset.field legend { padding: 0; margin-bottom: var(--s-2); }
 .rec-time { font-variant-numeric: tabular-nums; font-weight: 700; color: #14213D; }
 @keyframes pisca { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+.conv-item .hot { color: #e02424; }
