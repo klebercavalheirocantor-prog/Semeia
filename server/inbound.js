@@ -78,7 +78,7 @@ export function handleMessage(item) {
     const mid = Number(run(`insert into messages(conversation_id, direction, kind, body, external_id, status, created_at) values(?, ?, ?, ?, ?, ?, ?)`,
       conv.id, item.direction, item.msg.kind, item.msg.body || '', item.msg.external_id || null, item.direction === 'in' ? 'delivered' : 'sent', ts).lastInsertRowid);
     if (item.direction === 'in') run('update conversations set last_message_at = ?, last_inbound_at = ?, unread = unread + 1 where id = ?', ts, ts, conv.id);
-    else run('update conversations set last_message_at = ? where id = ?', ts, conv.id);
+    else run('update conversations set last_message_at = ?, unread = 0 where id = ?', ts, conv.id); // você respondeu pelo celular: já leu
     if (conv.lead_id) run('update leads set updated_at = ? where id = ?', now(), conv.lead_id);
     return { messageId: mid, conversationId: conv.id, leadId: conv.lead_id, contactId: conv.contact_id, created, newConv };
   });

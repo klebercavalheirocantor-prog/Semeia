@@ -345,7 +345,13 @@ export class Client extends EventEmitter {
 
   // Lida no CRM -> lida no celular (e os dois risquinhos azuis para o cliente, como no WhatsApp Web).
   async markRead(chatId, ids) {
-    const keys = ids.map((id) => this.inKeys.get(id) || (chatId && { remoteJid: toS(chatId), id, fromMe: false })).filter(Boolean);
+    // Depois de reiniciar, a chave original da mensagem se perde; hoje o WhatsApp endereça a maioria das conversas pelo id interno (@lid):
+    // marca pelos dois (telefone e @lid), senão o celular continua mostrando como não lida.
+    const jids = chatId ? [toS(chatId)] : [];
+    if (jids[0]?.endsWith('@s.whatsapp.net')) {
+      try { const l = await this.sock.signalRepository?.lidMapping?.getLIDForPN?.(jids[0]); if (l) jids.push(String(l).replace(/:\d+@/, '@')); } catch {}
+    }
+    const keys = ids.flatMap((id) => (this.inKeys.has(id) ? [this.inKeys.get(id)] : jids.map((remoteJid) => ({ remoteJid, id, fromMe: false }))));
     if (keys.length) await this.sock.readMessages(keys);
     for (const k of keys) for (const [j, v] of this.lastIn) if (v.id === k.id) this.lastIn.delete(j);
   }

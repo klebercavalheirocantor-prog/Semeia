@@ -99,13 +99,13 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
 
 // Quem veio do anúncio não é apagado sozinho: se a IA achar que é número ruim (inglês, golpe, áudio sem nada a ver),
 // ganha a etiqueta "Suspeito" (aba própria nas conversas) e vai no e-mail das 21h para você conferir e excluir.
-export async function suspeitosAnuncio({ agora = now(), classificador = classificar, simular = false } = {}) {
+export async function suspeitosAnuncio({ agora = now(), classificador = classificar, simular = false, dias = 2 } = {}) {
   const feitos = new Set(getSetting('limpeza_anuncio_feitos', []));
   const rows = all(`select c.id, c.contact_id, c.external_id fone, ch.brand_id, ct.name from conversations c
     join channels ch on ch.id = c.channel_id join contacts ct on ct.id = c.contact_id
     where ch.kind = 'whatsapp' and c.status = 'open' and ct.deleted_at is null and c.last_inbound_at > ?
       and exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Veio do anúncio')
-      and not exists (select 1 from messages m where m.conversation_id = c.id and m.direction = 'out' and m.bot = 0)`, agora - 48 * 3600e3)
+      and not exists (select 1 from messages m where m.conversation_id = c.id and m.direction = 'out' and m.bot = 0)`, agora - dias * 24 * 3600e3)
     .filter((r) => !feitos.has(r.id));
   const lista = [];
   for (const r of rows) {
