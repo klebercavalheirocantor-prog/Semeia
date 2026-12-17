@@ -119,7 +119,7 @@ async function execNode(node, io) {
       const turns = (io.vars.ai_turns ||= {});
       turns[node.id] = (turns[node.id] || 0) + 1;
       const sent = io.vars.models || [];
-      const r = await aiAgent(await io.history(), { items: d.items || [], contactName: io.firstName, brandId: io.brandId, sent, ad: io.vars.ad });
+      const r = await aiAgent(await io.history(), { items: d.items || [], contactName: io.firstName, brandId: io.brandId, sent, ad: io.vars.ad, fone: io.fone });
       const hits = (d.items || []).filter((it) => r.tables.includes(it.name) && !sent.includes(it.name)).slice(0, 2);
       if (hits.length) {
         for (const [i, h] of hits.entries()) await io.send(i === hits.length - 1 ? r.reply : '', [], h.file_id);
@@ -206,7 +206,7 @@ function realIO(conv, vars) {
   const first = fillVars('{{primeiro_nome}}', contact);
   const leadOf = () => { const c = one('select lead_id from conversations where id = ?', conv.id); return c?.lead_id ? one('select * from leads where id = ? and deleted_at is null', c.lead_id) : null; };
   return {
-    vars, firstName: first, brandId: channel.brand_id ?? 1,
+    vars, firstName: first, brandId: channel.brand_id ?? 1, fone: conv.external_id || '',
     // áudio transcrito entra como texto para a IA (antes ela via só "[mídia]" e respondia sem entender)
     history: () => all("select direction, coalesce('[áudio] ' || transcript, body) body from messages where conversation_id = ? order by created_at desc, id desc limit 14", conv.id).reverse(),
     async send(text, buttons = [], fileId = null) {

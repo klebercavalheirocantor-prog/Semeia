@@ -61,3 +61,20 @@ test('lerClasse entende acento, minúscula e explicação', async () => {
   assert.equal(lerClasse('LIXO - responde em inglês'), 'LIXO');
   assert.equal(lerClasse('???'), 'OUTRO');
 });
+
+test('anúncio: número ruim ganha "Suspeito" (não é apagado); bom fica sem etiqueta', () => db.inAccount(1, async () => {
+  const { suspeitosAnuncio } = await import('../server/limpeza-campanha.js');
+  const { setTags } = await import('../server/crm.js');
+  const ruim = handleMessage(msg('5585999990010', 'b1', 'Hello, I am a recruiter, earn money online'));
+  const bom = handleMessage(msg('5566999990011', 'b2', 'quanto custa o piloto?'));
+  const cid = (r) => db.one('select contact_id from conversations where id = ?', r.conversationId).contact_id;
+  for (const r of [ruim, bom]) setTags('contact', cid(r), ['Veio do anúncio']);
+  const fake = async (t, b, fone) => (/recruiter/.test(t.join(' ')) && fone ? 'LIXO' : 'INTERESSE');
+  const lista = await suspeitosAnuncio({ classificador: fake });
+  assert.deepEqual(lista.map((x) => x.fone), ['5585999990010']);
+  const tem = (id) => !!db.one("select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ? and t.name = 'Suspeito'", id);
+  assert.equal(tem(cid(ruim)), true);
+  assert.equal(tem(cid(bom)), false);
+  assert.equal(db.one('select deleted_at from contacts where id = ?', cid(ruim)).deleted_at, null, 'suspeito não é apagado sozinho');
+  assert.equal((await suspeitosAnuncio({ classificador: fake })).length, 0, 'não repete');
+}));

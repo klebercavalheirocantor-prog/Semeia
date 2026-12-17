@@ -4,7 +4,7 @@ import { LossModal } from './leads.js';
 
 // Filtro rápido por número: só aparecem os grupos que têm canal (EUA aparece quando houver número com tradução para inglês).
 const VIA = [['br', '🇧🇷 Brasil'], ['es', '🇵🇾 Espanhol'], ['en', '🇺🇸 EUA'], ['email', '✉ E-mail']];
-const FILTERS = [['open', 'Abertas'], ['hot', '🔴 Em negociação'], ['waiting', 'Aguardando resposta'], ['unread', 'Não lidas'], ['mine', 'Minhas'], ['closed', 'Fechadas']];
+const FILTERS = [['open', 'Abertas'], ['hot', '🔴 Em negociação'], ['waiting', 'Aguardando resposta'], ['unread', 'Não lidas'], ['mine', 'Minhas'], ['suspeito', '⚠ Suspeitos'], ['closed', 'Fechadas']];
 
 function LinkLeadModal({ convId, onClose }) {
   const [q, setQ] = useState('');
@@ -49,6 +49,7 @@ function Conversation({ id }) {
   const [linking, setLinking] = useState(false);
   const [loss, setLoss] = useState(null);
   const [askDel, setAskDel] = useState(false);
+  const [askTudo, setAskTudo] = useState(false);
   useEffect(() => { if (c?.unread > 0) patch(`/conversations/${id}`, { read: true }).catch(() => {}); }, [c?.messages.length, c?.unread]);
   if (error) return html`<${ErrorBox} error=${error} retry=${reload} />`;
   if (!c) return html`<div class="page"><${Skeleton} rows=${5} /></div>`;
@@ -69,6 +70,8 @@ function Conversation({ id }) {
           : html`<button class="btn sm" onClick=${() => patch(`/conversations/${id}`, { status: 'open' }).then(reload).catch(fail)}>Reabrir</button>`}
         ${B().user.is_admin && html`<button class="btn danger sm" title="Excluir conversa" onClick=${() => setAskDel(true)}>Excluir</button>`}
       </div>
+      ${c.suspeito && html`<div class="banner danger row wrap" style="margin:8px 16px 0">⚠ A IA marcou este número como suspeito (inglês, golpe ou áudio sem nada a ver).<span class="spacer"></span>
+        ${B().user.is_admin && html`<button class="btn danger sm" onClick=${() => setAskTudo(true)}>Excluir contato</button>`}</div>`}
       ${stage?.kind === 'incoming' && html`<div class="banner info row wrap" style="margin:8px 16px 0">Conversa nova. É um cliente de verdade?<span class="spacer"></span>
         <button class="btn primary sm" onClick=${() => act('accept')}>Aceitar</button>
         <button class="btn sm" onClick=${() => setLinking(true)}>Juntar a um lead</button>
@@ -95,6 +98,10 @@ function Conversation({ id }) {
       text=${`Apaga esta conversa e todas as mensagens dela aqui no Fechaê (no celular continua). O contato fica${stage?.kind === 'incoming' ? '; o lead ainda não triado sai do funil' : ' e o lead continua no funil'}. Não dá para desfazer.`}
       onClose=${() => setAskDel(false)}
       onOk=${() => del(`/conversations/${id}`).then(() => { toast('Conversa excluída'); go('#/chats'); })} />`}
+    ${askTudo && html`<${Confirm} title="Excluir este contato?" danger okLabel="Excluir contato"
+      text="Apaga a conversa, o contato e o lead do começo do funil aqui no Fechaê, e tira da agenda do celular. Se ele escrever de novo, a IA não responde. Não dá para desfazer."
+      onClose=${() => setAskTudo(false)}
+      onOk=${() => del(`/conversations/${id}?tudo=1`).then(() => { toast('Contato excluído'); go('#/chats'); })} />`}
     ${loss && html`<${LossModal} onClose=${() => setLoss(null)} onOk=${(r) => saveLead({ stage_id: loss, loss_reason_id: r })} />`}`;
 }
 

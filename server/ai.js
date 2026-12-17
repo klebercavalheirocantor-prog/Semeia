@@ -132,14 +132,16 @@ Responda APENAS com JSON: {"classe": "nome_da_classe"}`;
 
 // Atendente da campanha: entende a resposta, conversa e escolhe qual TABELA (imagem) mandar. Nunca digita preço.
 // items: [{ name, keywords }]; sent: nomes das tabelas já mandadas. Devolve { reply, tables, action, reason }.
-export async function aiAgent(history, { items = [], contactName = '', brandId = 1, sent = [], ad = null } = {}) {
+export async function aiAgent(history, { items = [], contactName = '', brandId = 1, sent = [], ad = null, fone = '' } = {}) {
+  // "Hello! Can I get more info on this?" é o texto automático do botão do anúncio (celular em inglês): brasileiro recebe resposta em português
+  const doBrasil = /^55\d{10,11}$/.test(String(fone).replace(/\D/g, ''));
   const { cfg, persona } = base(brandId);
   const ag = perfil(brandId).agente;
   const tables = items.map((it) => `- ${it.name}${(it.keywords || []).length ? ` (o cliente pode escrever: ${it.keywords.join(', ')})` : ''}`).join('\n');
   const system = `${persona}
 ${ag.contexto}${ad && (ad.title || ad.text) ? `\nO cliente chegou clicando no anúncio "${ad.title || ''}"${ad.text ? ` (texto: ${ad.text})` : ''}.` : ''}
 ${ag.objetivo}
-Responda no idioma em que o cliente escreveu (português, espanhol ou inglês; na dúvida, português do Brasil), como uma pessoa no WhatsApp: curto (no máximo 2 frases), simpático, sem parecer robô${contactName ? `; chame pelo primeiro nome (${contactName}) só quando soar natural` : ''}.
+${doBrasil ? 'O número do cliente é do Brasil: responda SEMPRE em português do Brasil, mesmo que a mensagem venha em inglês ("Hello! Can I get more info on this?" é o texto automático do anúncio)' : 'Responda no idioma em que o cliente escreveu (português, espanhol ou inglês; na dúvida, português do Brasil)'}, como uma pessoa no WhatsApp: curto (no máximo 2 frases), simpático, sem parecer robô${contactName ? `; chame pelo primeiro nome (${contactName}) só quando soar natural` : ''}.
 Regras:
 - NUNCA escreva preço, valor, desconto exato, prazo ou condição que não esteja na base de conhecimento. O preço está nas tabelas (imagens): você só escolhe qual mandar.
 - ${ag.escolha} Com tabela, "resposta" vira a legenda da imagem (ex.: "${ag.exemploLegenda}").

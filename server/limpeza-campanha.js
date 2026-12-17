@@ -18,7 +18,7 @@ INTERESSE = quer saber mais, pergunta preço, diz que tem máquina/antena/monito
 NAO = não quer, não tem interesse, não trabalha com agro, número errado, reclamou da mensagem, "não obrigado";
 NAO_ENTENDEU = pergunta quem é, do que se trata ou diz que não sabe o que é, sem mostrar interesse;
 AUTOMATICA = mensagem automática de empresa (boas-vindas, horário de atendimento, "logo retornaremos");
-LIXO = número do Brasil (+55) respondendo em inglês ou outra língua estrangeira (quase sempre golpe ou robô), golpe, propaganda, corrente, ou áudio/texto que não tem nada a ver com a mensagem;
+LIXO = número do Brasil (+55) escrevendo em inglês ou outra língua estrangeira (quase sempre golpe ou robô; a frase "Hello! Can I get more info on this?" sozinha NÃO conta: é o texto automático do anúncio), golpe, propaganda, corrente, ou áudio/texto que não tem nada a ver com a mensagem;
 OUTRO = qualquer outra coisa.`;
 
 export async function classificar(textos, brandId = 1, fone = '') {
@@ -41,7 +41,7 @@ export function bloquearIa(phones) {
   setSetting('ia_bloqueados', [...lista].slice(-20000));
 }
 
-function apagarDoCrm(contactId) {
+export function apagarDoCrm(contactId) {
   bloquearIa(all("select value_norm v from contact_points where contact_id = ? and kind = 'phone'", contactId).map((r) => r.v));
   tx(() => {
     for (const l of all('select l.id, l.stage_id from leads l join lead_contacts lc on lc.lead_id = l.id where lc.contact_id = ? and l.deleted_at is null', contactId)) {
@@ -97,6 +97,32 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
   return relatorio;
 }
 
+// Quem veio do anúncio não é apagado sozinho: se a IA achar que é número ruim (inglês, golpe, áudio sem nada a ver),
+// ganha a etiqueta "Suspeito" (aba própria nas conversas) e vai no e-mail das 21h para você conferir e excluir.
+export async function suspeitosAnuncio({ agora = now(), classificador = classificar, simular = false } = {}) {
+  const feitos = new Set(getSetting('limpeza_anuncio_feitos', []));
+  const rows = all(`select c.id, c.contact_id, c.external_id fone, ch.brand_id, ct.name from conversations c
+    join channels ch on ch.id = c.channel_id join contacts ct on ct.id = c.contact_id
+    where ch.kind = 'whatsapp' and c.status = 'open' and ct.deleted_at is null and c.last_inbound_at > ?
+      and exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Veio do anúncio')
+      and not exists (select 1 from messages m where m.conversation_id = c.id and m.direction = 'out' and m.bot = 0)`, agora - 48 * 3600e3)
+    .filter((r) => !feitos.has(r.id));
+  const lista = [];
+  for (const r of rows) {
+    const textos = all("select coalesce(transcript, body) t from messages where conversation_id = ? and direction = 'in' order by id limit 8", r.id).map((m) => m.t).filter(Boolean);
+    if (!textos.length) continue;
+    feitos.add(r.id);
+    if (await classificador(textos, r.brand_id || 1, r.fone).catch(() => 'OUTRO') !== 'LIXO') continue;
+    if (!simular) {
+      const tags = all("select t.name from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ?", r.contact_id).map((t) => t.name);
+      setTags('contact', r.contact_id, [...new Set([...tags, 'Suspeito'])]);
+    }
+    lista.push({ nome: r.name, fone: r.fone, disse: textos.join(' / ') });
+  }
+  if (!simular) setSetting('limpeza_anuncio_feitos', [...feitos].slice(-5000));
+  return lista;
+}
+
 // Chamado de hora em hora: roda uma vez por dia, às 21h de Brasília, e manda o relatório por e-mail.
 export async function limpezaDiaria() {
   const br = new Date(Date.now() - 3 * 3600e3);
@@ -104,10 +130,11 @@ export async function limpezaDiaria() {
   if (br.getUTCHours() !== 21 || getSetting('limpeza_campanha_dia', '') === dia) return;
   setSetting('limpeza_campanha_dia', dia);
   const rel = await limpezaCampanhas();
+  const susp = await suspeitosAnuncio().catch((e) => { console.error('suspeitos', e.message); return []; });
   const to = one('select email from users where is_admin = 1 and is_active = 1 order by id limit 1')?.email;
-  if (!to || !rel.length) return;
+  if (!to || (!rel.length && !susp.length)) return;
   const { sendEmail } = await import('./outbound.js');
   const linhas = rel.map((x) => `• ${x.nome} (${x.fone}) — ${x.acao}\n  respondeu: "${(x.disse || '').slice(0, 200)}"`).join('\n');
-  await sendEmail({ to, subject: `Fechaê: limpeza das campanhas de WhatsApp (${rel.length} contatos)`, unsubscribe: false,
-    text: `Limpeza de hoje (${dia}) das respostas às campanhas de WhatsApp:\n\n${linhas}\n\nQuem mostrou interesse, mandou mensagem automática ou já foi respondido por você continua no CRM.` });
+  await sendEmail({ to, subject: `Fechaê: limpeza das campanhas de WhatsApp (${rel.length} contatos${susp.length ? `, ${susp.length} suspeitos` : ''})`, unsubscribe: false,
+    text: `Limpeza de hoje (${dia}) das respostas às campanhas de WhatsApp:\n\n${linhas}\n\nQuem mostrou interesse, mandou mensagem automática ou já foi respondido por você continua no CRM.${susp.length ? `\n\nSUSPEITOS que vieram do anúncio (inglês, golpe ou áudio sem nada a ver). Não apaguei: estão na aba "⚠ Suspeitos" das conversas para você conferir e excluir:\n\n${susp.map((x) => `• ${x.nome} (${x.fone})\n  escreveu: "${(x.disse || '').slice(0, 200)}"`).join('\n')}` : ''}` });
 }

@@ -1007,6 +1007,7 @@ app.get('/api/conversations', (req, res) => {
   else where.push("c.status = 'open'");
   if (f === 'unread') where.push('c.unread > 0');
   if (f === 'hot') where.push('c.priority = 1'); // em negociação: marcada à mão
+  if (f === 'suspeito') where.push("exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Suspeito')"); // a IA achou número ruim
   if (f === 'mine') { where.push('(l.responsible_id = ? or c.assigned_id = ?)'); p.push(req.user.id, req.user.id); }
   if (f === 'waiting') where.push("(select direction from messages m where m.conversation_id = c.id order by m.created_at desc, m.id desc limit 1) = 'in'");
   if (req.query.via) { // filtro rápido por número: br, es, en ou email
@@ -1186,7 +1187,8 @@ app.get('/api/conversations/:id', (req, res) => {
     where m.conversation_id = ? and m.created_at < ? order by m.created_at desc, m.id desc limit 200`, c.id, before).reverse();
   const channel = one('select id, kind, name from channels where id = ?', c.channel_id);
   const lead = c.lead_id ? one('select id, name, stage_id, pipeline_id, price_cents, responsible_id from leads where id = ? and deleted_at is null', c.lead_id) : null;
-  res.json({ ...c, channel, contact: contactWithPoints(one('select * from contacts where id = ?', c.contact_id)), lead, messages });
+  const suspeito = !!one("select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ? and t.name = 'Suspeito'", c.contact_id);
+  res.json({ ...c, channel, contact: contactWithPoints(one('select * from contacts where id = ?', c.contact_id)), lead, messages, suspeito });
 });
 
 app.post('/api/conversations/:id/messages', express.raw({ type: () => true, limit: '100mb' }), async (req, res) => {
@@ -1296,9 +1298,17 @@ app.patch('/api/conversations/:id', (req, res) => {
 
 // Excluir conversa (só administrador): some com as mensagens e o robô daquela conversa.
 // O contato fica; o lead fica no funil, a não ser que ainda esteja em "Novas conversas" (não triado): aí sai junto.
-app.delete('/api/conversations/:id', (req, res) => {
+app.delete('/api/conversations/:id', async (req, res) => {
   admin(req);
   const c = loadConv(req, Number(req.params.id));
+  if (req.query.tudo === '1') { // número ruim: sai o contato inteiro do CRM e da agenda do celular, e a IA não responde se voltar
+    const { apagarDoCrm } = await import('./limpeza-campanha.js');
+    const ch = one('select * from channels where id = ?', c.channel_id);
+    if (ch?.kind === 'whatsapp') { const { removeAgendaWeb } = await import('./waweb.js'); await removeAgendaWeb(ch, String(c.external_id || '').replace(/\D/g, '')).catch(() => false); }
+    apagarDoCrm(c.contact_id);
+    emit('message', { conversation_id: c.id }); emit('contact', { id: c.contact_id });
+    return res.json({ ok: true, contato_apagado: true });
+  }
   const lead = c.lead_id && one('select l.id, s.kind from leads l join stages s on s.id = l.stage_id where l.id = ? and l.deleted_at is null', c.lead_id);
   const dropLead = lead?.kind === 'incoming' && !one('select 1 from conversations where lead_id = ? and id != ?', lead.id, c.id);
   tx(() => {
