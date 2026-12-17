@@ -1784,7 +1784,7 @@ app.post('/api/files', express.raw({ type: () => true, limit: '16mb' }), (req, r
   const name = decodeURIComponent(req.get('x-filename') || 'arquivo');
   const mime = (req.get('content-type') || 'application/octet-stream').split(';')[0];
   if (!req.body?.length) throw httpError(400, 'Arquivo vazio');
-  if (!/^image\/(jpeg|png)$/.test(mime)) throw httpError(400, 'Use uma imagem JPG ou PNG (é o que o WhatsApp aceita no topo do modelo)');
+  if (!/^(image\/(jpeg|png)|audio\/ogg)$/.test(mime)) throw httpError(400, 'Use uma imagem JPG ou PNG (é o que o WhatsApp aceita no topo do modelo) ou um áudio OGG');
   if (req.body.length > 5 * 1024 * 1024) throw httpError(400, 'Imagem maior que 5 MB: o WhatsApp não aceita');
   res.json({ id: saveFile(req.body, name, mime), name, mime });
 });

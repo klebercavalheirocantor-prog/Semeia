@@ -88,6 +88,12 @@ async function execNode(node, io) {
       return { port: 'next' };
     case 'question': {
       // O lembrete padrão pode ser de sinal ("manda foto da antena"); quem veio pelo anúncio do piloto recebe o texto do piloto.
+      // Com áudio (o dono gravou com a voz dele): vai como mensagem de voz, só para número do Brasil (o áudio é em português).
+      if (d.audio_file_id) {
+        if (!/^55\d{10,11}$/.test(String(io.fone || '').replace(/\D/g, ''))) return { port: 'sem resposta' };
+        await io.send('', [], Number(d.audio_file_id));
+        return { wait: 'reply', ms: (Number(d.timeout_hours) || 20) * H };
+      }
       const text = d.text_piloto && (await isPilotoConv(io)) ? d.text_piloto : d.text;
       await io.send(text, d.buttons);
       return { wait: 'reply', ms: (Number(d.timeout_hours) || 20) * H };
@@ -221,7 +227,7 @@ function realIO(conv, vars) {
       }
       const body = buttons.length ? `${text}\n\n[ ${buttons.join(' | ')} ]` : text;
       const mid = Number(run("insert into messages(conversation_id, direction, kind, body, file_id, status, bot, created_at) values(?, 'out', ?, ?, ?, 'pending', 1, ?)",
-        conv.id, f ? 'image' : 'text', body, f?.id ?? null, now()).lastInsertRowid);
+        conv.id, f ? (f.mime.startsWith('audio/') ? 'audio' : 'image') : 'text', body, f?.id ?? null, now()).lastInsertRowid);
       run('update conversations set last_message_at = ? where id = ?', now(), conv.id);
       emit('message', { conversation_id: conv.id, lead_id: c.lead_id });
       try {
@@ -433,13 +439,13 @@ export async function simulate(graph, sim, action, brandId = 1) {
   sim = sim ? structuredClone(sim) : { node_id: null, state: 'idle', vars: {}, history: [] };
   const name = 'João';
   const io = {
-    vars: sim.vars, firstName: name, brandId,
+    vars: sim.vars, firstName: name, brandId, fone: '5567999999999',
     history: () => sim.history,
     async send(text, buttons = [], fileId = null) {
       text = String(text || '').replace(/\{\{\s*primeiro_nome\s*\}\}/gi, name).replace(/\{\{\s*nome\s*\}\}/gi, `${name} da Silva`).trim();
       if (!text && !fileId) return;
       buttons = (buttons || []).map((b) => String(b).trim()).filter(Boolean);
-      sim.history.push({ direction: 'out', body: text || '[imagem]' });
+      sim.history.push({ direction: 'out', body: text || '[arquivo]' });
       out.push(fileId ? { type: 'bot', text, buttons, image: fileId } : { type: 'bot', text, buttons });
     },
     setStage(id) { out.push({ type: 'info', text: `Lead vai para a etapa "${one('select name from stages where id = ?', id)?.name || '?'}"` }); },
