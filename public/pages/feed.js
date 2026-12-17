@@ -450,7 +450,7 @@ export function Composer({ entity, entityId, conversations = [], disabled, onSen
       <button class="btn sm" onClick=${() => setTask({ ...task, due_at: endOfDay(3) })}>Em 3 dias</button>
       <${UserSelect} label="Responsável pela tarefa" none=${false} value=${task.responsible_id} onChange=${(v) => setTask({ ...task, responsible_id: v })} />
     </div>`}
-    ${tab === 'msg' && attach && html`<div class="row small attach-chip">🖼 <span class="grow ellipsis">Tabela: <strong>${attach.name}</strong> (o texto abaixo vai como legenda)</span>
+    ${tab === 'msg' && attach && html`<div class="row small attach-chip">${attach.mime?.startsWith('audio/') ? html`🎤 <span class="grow ellipsis">Áudio: <strong>${attach.name}</strong> (vai como mensagem de voz)</span>` : html`🖼 <span class="grow ellipsis">Tabela: <strong>${attach.name}</strong> (o texto abaixo vai como legenda)</span>`}
       <button class="btn ghost sm" aria-label="Tirar a tabela" onClick=${() => setAttach(null)}>✕</button></div>`}
     ${tab === 'msg' ? html`<div class="wa-input">
       ${recording ? html`<${VoiceRecorder} onCancel=${() => setRecording(false)} onSend=${(f) => { setRecording(false); sendFile(f, '', true); }} />` : html`
@@ -463,8 +463,8 @@ export function Composer({ entity, entityId, conversations = [], disabled, onSen
         ${quickOpen && html`<div class="card col quick-menu" role="menu" aria-label="Respostas prontas">
           ${quick.map((r) => html`<button role="menuitem" class="btn ghost" onClick=${() => useQuick(r)} title=${(trTo === 'es' && r.es) || r.pt || r.es}>
             <strong>${r.title}</strong><span class="xs muted ellipsis">${(trTo === 'es' && r.es) || r.pt || r.es}</span></button>`)}
-          ${tables.length > 0 && html`<div class="xs muted" style="padding:6px 8px 2px">Tabelas de preço</div>
-            ${tables.map((t) => html`<button role="menuitem" class="btn ghost" onClick=${() => { setAttach(t); setQuickOpen(false); if (t.caption && !text.trim()) setText(t.caption); }}><strong>🖼 ${t.name}</strong></button>`)}`}
+          ${tables.length > 0 && html`<div class="xs muted" style="padding:6px 8px 2px">Tabelas e áudios</div>
+            ${tables.map((t) => html`<button role="menuitem" class="btn ghost" onClick=${() => { const voz = t.mime?.startsWith('audio/'); setAttach(t); setQuickOpen(false); if (!voz && t.caption && !text.trim()) setText(t.caption); }}><strong>${t.mime?.startsWith('audio/') ? '🎤' : '🖼'} ${t.name}</strong></button>`)}`}
           ${B().user.is_admin && html`<a class="xs" href="#/settings/quick" style="padding:4px 8px">Editar respostas prontas</a>`}
         </div>`}</span>`}
       <textarea class="wa-text" rows="1" aria-label="Mensagem" disabled=${conv?.status === 'closed'}

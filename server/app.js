@@ -1052,7 +1052,8 @@ app.get('/api/conversations/:id/tables', (req, res) => {
     if (n.type !== 'ai_agent' && n.type !== 'catalog') continue;
     for (const it of n.data?.items || []) if (it.file_id && it.name && !seen.has(it.name)) seen.set(it.name, { name: it.name, file_id: it.file_id, caption });
   }
-  res.json([...seen.values()]);
+  // mime: o áudio gravado (🎤) vai como mensagem de voz, sem legenda
+  res.json([...seen.values()].map((t) => ({ ...t, mime: one('select mime from files where id = ?', t.file_id)?.mime || '' })));
 });
 
 // Traduz para português uma mensagem que o cliente mandou (clique em "Traduzir"); guarda para não pagar de novo.
