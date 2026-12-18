@@ -4,7 +4,7 @@ import { LossModal } from './leads.js';
 
 // Filtro rápido por número: só aparecem os grupos que têm canal (EUA aparece quando houver número com tradução para inglês).
 const VIA = [['br', '🇧🇷 Brasil'], ['es', '🇵🇾 Espanhol'], ['en', '🇺🇸 EUA'], ['email', '✉ E-mail']];
-const FILTERS = [['open', 'Abertas'], ['hot', '🔴 Em negociação'], ['waiting', 'Aguardando resposta'], ['unread', 'Não lidas'], ['mine', 'Minhas'], ['suspeito', '⚠ Suspeitos'], ['closed', 'Fechadas']];
+const FILTERS = [['open', 'Abertas'], ['hot', '🔴 Em negociação'], ['anuncio', '📣 Facebook'], ['waiting', 'Aguardando resposta'], ['unread', 'Não lidas'], ['mine', 'Minhas'], ['suspeito', '⚠ Suspeitos'], ['closed', 'Fechadas']];
 
 function LinkLeadModal({ convId, onClose }) {
   const [q, setQ] = useState('');

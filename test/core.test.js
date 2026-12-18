@@ -159,6 +159,16 @@ test('responder envia pela Cloud API, assume o lead e o status só avança', asy
   assert.equal(one('select status from messages where id = ?', r.body.id).status, 'read');
 });
 
+test('aba Facebook: só quem veio do anúncio', async () => {
+  const conv = one("select * from conversations where external_id = '551199998888'");
+  const ids = async () => (await call('admin', 'GET', '/api/conversations?filter=anuncio')).body.map((c) => c.id);
+  assert.deepEqual(await ids(), []);
+  const { setTags } = await import('../server/crm.js');
+  setTags('contact', conv.contact_id, ['Veio do anúncio']);
+  assert.deepEqual(await ids(), [conv.id]);
+  setTags('contact', conv.contact_id, []);
+});
+
 test('marcar conversa em negociação: aparece só na aba própria', async () => {
   const conv = one("select * from conversations where external_id = '551199998888'");
   const hot = async () => (await call('admin', 'GET', '/api/conversations?filter=hot')).body.map((c) => c.id);

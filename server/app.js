@@ -1007,6 +1007,7 @@ app.get('/api/conversations', (req, res) => {
   else where.push("c.status = 'open'");
   if (f === 'unread') where.push('c.unread > 0');
   if (f === 'hot') where.push('c.priority = 1'); // em negociação: marcada à mão
+  if (f === 'anuncio') where.push("exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Veio do anúncio')"); // clientes dos anúncios do Facebook/Instagram
   if (f === 'suspeito') where.push("exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Suspeito')"); // a IA achou número ruim
   if (f === 'mine') { where.push('(l.responsible_id = ? or c.assigned_id = ?)'); p.push(req.user.id, req.user.id); }
   if (f === 'waiting') where.push("(select direction from messages m where m.conversation_id = c.id order by m.created_at desc, m.id desc limit 1) = 'in'");
