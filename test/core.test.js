@@ -159,6 +159,17 @@ test('responder envia pela Cloud API, assume o lead e o status só avança', asy
   assert.equal(one('select status from messages where id = ?', r.body.id).status, 'read');
 });
 
+test('aba Sua vez: cliente escreveu por último e nenhum robô cuidando', async () => {
+  const conv = one("select * from conversations where external_id = '551199998888'");
+  const ids = async () => (await call('admin', 'GET', '/api/conversations?filter=suavez')).body.map((c) => c.id);
+  const last = one('select direction from messages where conversation_id = ? order by created_at desc, id desc limit 1', conv.id)?.direction;
+  assert.equal((await ids()).includes(conv.id), last === 'in');
+  const fid = Number(run("insert into flows(name, trigger, graph, active, created_at, updated_at) values('t', 'new_conversation', '{}', 0, 1, 1)").lastInsertRowid);
+  const rid = Number(run("insert into flow_runs(flow_id, conversation_id, node_id, state, created_at, updated_at) values(?, ?, 'x', 'waiting_reply', 1, 1)", fid, conv.id).lastInsertRowid);
+  assert.equal((await ids()).includes(conv.id), false, 'robô cuidando: não é sua vez');
+  run('delete from flow_runs where id = ?', rid); run('delete from flows where id = ?', fid);
+});
+
 test('aba Facebook: só quem veio do anúncio', async () => {
   const conv = one("select * from conversations where external_id = '551199998888'");
   const ids = async () => (await call('admin', 'GET', '/api/conversations?filter=anuncio')).body.map((c) => c.id);

@@ -1007,6 +1007,10 @@ app.get('/api/conversations', (req, res) => {
   else where.push("c.status = 'open'");
   if (f === 'unread') where.push('c.unread > 0');
   if (f === 'hot') where.push('c.priority = 1'); // em negociação: marcada à mão
+  // Sua vez: a IA não está cuidando (nenhum robô ativo) e o cliente escreveu por último, ou a IA passou para você e ninguém respondeu depois.
+  if (f === 'suavez') where.push(`not exists (select 1 from flow_runs r where r.conversation_id = c.id and r.state in ('running','waiting_reply','waiting_time'))
+    and coalesce((select case when m.direction = 'in' then 1 when m.bot = 1 and (select r.state from flow_runs r where r.conversation_id = c.id order by r.id desc limit 1) = 'handoff' then 1 else 0 end
+      from messages m where m.conversation_id = c.id order by m.created_at desc, m.id desc limit 1), 0) = 1`);
   if (f === 'anuncio') where.push("exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Veio do anúncio')"); // clientes dos anúncios do Facebook/Instagram
   if (f === 'suspeito') where.push("exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Suspeito')"); // a IA achou número ruim
   if (f === 'mine') { where.push('(l.responsible_id = ? or c.assigned_id = ?)'); p.push(req.user.id, req.user.id); }
