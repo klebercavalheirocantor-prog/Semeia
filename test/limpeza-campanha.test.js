@@ -59,6 +59,7 @@ test('lerClasse entende acento, minúscula e explicação', async () => {
   assert.equal(lerClasse('NÃO'), 'NAO');
   assert.equal(lerClasse('automática'), 'AUTOMATICA');
   assert.equal(lerClasse('LIXO - responde em inglês'), 'LIXO');
+  assert.equal(lerClasse('ENCERROU'), 'ENCERROU');
   assert.equal(lerClasse('???'), 'OUTRO');
 });
 
@@ -77,4 +78,12 @@ test('anúncio: número ruim ganha "Suspeito" (não é apagado); bom fica sem et
   assert.equal(tem(cid(bom)), false);
   assert.equal(db.one('select deleted_at from contacts where id = ?', cid(ruim)).deleted_at, null, 'suspeito não é apagado sozinho');
   assert.equal((await suspeitosAnuncio({ classificador: fake })).length, 0, 'não repete');
+  // só o texto automático do anúncio: ainda não classifica; despedida "ok bjs" depois vira suspeito
+  const auto = handleMessage(msg('5582991173720', 'b3', 'Hello! Can I get more info on this?'));
+  setTags('contact', cid(auto), ['Veio do anúncio']);
+  const fake2 = async (t) => (t.some((x) => /bjs/.test(x)) ? 'ENCERROU' : 'INTERESSE');
+  assert.equal((await suspeitosAnuncio({ classificador: fake2 })).length, 0);
+  handleMessage(msg('5582991173720', 'b4', 'Ok.bjs'));
+  const l2 = await suspeitosAnuncio({ classificador: fake2 });
+  assert.deepEqual(l2.map((x) => [x.fone, x.motivo]), [['5582991173720', 'só respondeu ok/tchau']]);
 }));

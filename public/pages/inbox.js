@@ -70,7 +70,7 @@ function Conversation({ id }) {
           : html`<button class="btn sm" onClick=${() => patch(`/conversations/${id}`, { status: 'open' }).then(reload).catch(fail)}>Reabrir</button>`}
         ${B().user.is_admin && html`<button class="btn danger sm" title="Excluir conversa" onClick=${() => setAskDel(true)}>Excluir</button>`}
       </div>
-      ${c.suspeito && html`<div class="banner danger row wrap" style="margin:8px 16px 0">⚠ A IA marcou este número como suspeito (inglês, golpe ou áudio sem nada a ver).<span class="spacer"></span>
+      ${c.suspeito && html`<div class="banner danger row wrap" style="margin:8px 16px 0">⚠ A IA acha que este contato não é cliente (inglês/golpe/nada a ver, disse que não, não entendeu ou só respondeu ok).<span class="spacer"></span>
         ${B().user.is_admin && html`<button class="btn danger sm" onClick=${() => setAskTudo(true)}>Excluir contato</button>`}</div>`}
       ${stage?.kind === 'incoming' && html`<div class="banner info row wrap" style="margin:8px 16px 0">Conversa nova. É um cliente de verdade?<span class="spacer"></span>
         <button class="btn primary sm" onClick=${() => act('accept')}>Aceitar</button>

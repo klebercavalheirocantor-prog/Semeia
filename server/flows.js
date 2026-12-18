@@ -95,7 +95,8 @@ async function execNode(node, io) {
         return { wait: 'reply', ms: (Number(d.timeout_hours) || 20) * H };
       }
       const text = d.text_piloto && (await isPilotoConv(io)) ? d.text_piloto : d.text;
-      await io.send(text, d.buttons);
+      // o mesmo lembrete não vai duas vezes para o mesmo cliente: só espera a resposta
+      if (!(await io.history()).some((m) => m.direction === 'out' && m.body === text)) await io.send(text, d.buttons);
       return { wait: 'reply', ms: (Number(d.timeout_hours) || 20) * H };
     }
     case 'wait':

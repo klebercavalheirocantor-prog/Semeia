@@ -19,6 +19,7 @@ NAO = não quer, não tem interesse, não trabalha com agro, número errado, rec
 NAO_ENTENDEU = pergunta quem é, do que se trata ou diz que não sabe o que é, sem mostrar interesse;
 AUTOMATICA = mensagem automática de empresa (boas-vindas, horário de atendimento, "logo retornaremos");
 LIXO = número do Brasil (+55) escrevendo em inglês ou outra língua estrangeira (quase sempre golpe ou robô; a frase "Hello! Can I get more info on this?" sozinha NÃO conta: é o texto automático do anúncio), golpe, propaganda, corrente, ou áudio/texto que não tem nada a ver com a mensagem;
+ENCERROU = só se despediu ou disse "ok", "tá bom", "bjs", "obrigado" sem nenhuma pergunta nem interesse (não falou de máquina, preço ou produto);
 OUTRO = qualquer outra coisa.`;
 
 export async function classificar(textos, brandId = 1, fone = '') {
@@ -29,7 +30,7 @@ export async function classificar(textos, brandId = 1, fone = '') {
 // A IA às vezes responde "NÃO_ENTENDEU", "Não entendeu" ou "INTERESSE." com explicação: vale a primeira classe que aparecer.
 export function lerClasse(txt) {
   const t = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-  const m = t.match(/NAO[_ ]ENTENDEU|INTERESSE|AUTOMATICA|LIXO|NAO|OUTRO/);
+  const m = t.match(/NAO[_ ]ENTENDEU|INTERESSE|AUTOMATICA|LIXO|ENCERROU|NAO|OUTRO/);
   return m ? m[0].replace(' ', '_') : 'OUTRO';
 }
 
@@ -97,27 +98,33 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
   return relatorio;
 }
 
-// Quem veio do anúncio não é apagado sozinho: se a IA achar que é número ruim (inglês, golpe, áudio sem nada a ver),
-// ganha a etiqueta "Suspeito" (aba própria nas conversas) e vai no e-mail das 21h para você conferir e excluir.
+// Quem veio do anúncio não é apagado sozinho: se a IA achar que não é cliente (inglês/golpe/áudio sem nada a ver, disse que não,
+// não entendeu, ou só respondeu "ok/bjs"), ganha a etiqueta "Suspeito" (aba própria nas conversas) para você conferir e excluir.
+// Roda a cada 20 min; a conversa é olhada de novo quando o cliente escreve mais (chave = conversa:nº de mensagens dele).
+const MOTIVO = { LIXO: 'inglês, golpe ou nada a ver', NAO: 'disse que não', NAO_ENTENDEU: 'não entendeu', ENCERROU: 'só respondeu ok/tchau' };
 export async function suspeitosAnuncio({ agora = now(), classificador = classificar, simular = false, dias = 2 } = {}) {
   const feitos = new Set(getSetting('limpeza_anuncio_feitos', []));
   const rows = all(`select c.id, c.contact_id, c.external_id fone, ch.brand_id, ct.name from conversations c
     join channels ch on ch.id = c.channel_id join contacts ct on ct.id = c.contact_id
     where ch.kind = 'whatsapp' and c.status = 'open' and ct.deleted_at is null and c.last_inbound_at > ?
       and exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Veio do anúncio')
-      and not exists (select 1 from messages m where m.conversation_id = c.id and m.direction = 'out' and m.bot = 0)`, agora - dias * 24 * 3600e3)
-    .filter((r) => !feitos.has(r.id));
+      and not exists (select 1 from messages m where m.conversation_id = c.id and m.direction = 'out' and m.bot = 0)
+      and not exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Suspeito')`, agora - dias * 24 * 3600e3);
   const lista = [];
   for (const r of rows) {
     const textos = all("select coalesce(transcript, body) t from messages where conversation_id = ? and direction = 'in' order by id limit 8", r.id).map((m) => m.t).filter(Boolean);
-    if (!textos.length) continue;
-    feitos.add(r.id);
-    if (await classificador(textos, r.brand_id || 1, r.fone).catch(() => 'OUTRO') !== 'LIXO') continue;
+    const chave = `${r.id}:${textos.length}`;
+    if (!textos.length || feitos.has(chave)) continue;
+    // só o texto automático do anúncio ainda não diz nada: espera o cliente escrever mais
+    if (textos.every((t) => /can i get more info|posso ter mais informa|puedo obtener m[aá]s info/i.test(t))) continue;
+    feitos.add(chave);
+    const tipo = await classificador(textos, r.brand_id || 1, r.fone).catch(() => 'OUTRO');
+    if (!MOTIVO[tipo]) continue;
     if (!simular) {
       const tags = all("select t.name from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ?", r.contact_id).map((t) => t.name);
       setTags('contact', r.contact_id, [...new Set([...tags, 'Suspeito'])]);
     }
-    lista.push({ nome: r.name, fone: r.fone, disse: textos.join(' / ') });
+    lista.push({ nome: r.name, fone: r.fone, disse: textos.join(' / '), motivo: MOTIVO[tipo] });
   }
   if (!simular) setSetting('limpeza_anuncio_feitos', [...feitos].slice(-5000));
   return lista;
@@ -130,11 +137,15 @@ export async function limpezaDiaria() {
   if (br.getUTCHours() !== 21 || getSetting('limpeza_campanha_dia', '') === dia) return;
   setSetting('limpeza_campanha_dia', dia);
   const rel = await limpezaCampanhas();
-  const susp = await suspeitosAnuncio().catch((e) => { console.error('suspeitos', e.message); return []; });
+  await suspeitosAnuncio().catch((e) => console.error('suspeitos', e.message));
+  // todos os que estão na aba "⚠ Suspeitos" esperando você conferir
+  const susp = all(`select ct.name nome, c.external_id fone, (select group_concat(coalesce(m.transcript, m.body), ' / ') from (select * from messages m where m.conversation_id = c.id and m.direction = 'in' order by m.id limit 5) m) disse
+    from conversations c join contacts ct on ct.id = c.contact_id
+    where c.status = 'open' and ct.deleted_at is null and exists (select 1 from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.contact_id and t.name = 'Suspeito')`);
   const to = one('select email from users where is_admin = 1 and is_active = 1 order by id limit 1')?.email;
   if (!to || (!rel.length && !susp.length)) return;
   const { sendEmail } = await import('./outbound.js');
   const linhas = rel.map((x) => `• ${x.nome} (${x.fone}) — ${x.acao}\n  respondeu: "${(x.disse || '').slice(0, 200)}"`).join('\n');
   await sendEmail({ to, subject: `Fechaê: limpeza das campanhas de WhatsApp (${rel.length} contatos${susp.length ? `, ${susp.length} suspeitos` : ''})`, unsubscribe: false,
-    text: `Limpeza de hoje (${dia}) das respostas às campanhas de WhatsApp:\n\n${linhas}\n\nQuem mostrou interesse, mandou mensagem automática ou já foi respondido por você continua no CRM.${susp.length ? `\n\nSUSPEITOS que vieram do anúncio (inglês, golpe ou áudio sem nada a ver). Não apaguei: estão na aba "⚠ Suspeitos" das conversas para você conferir e excluir:\n\n${susp.map((x) => `• ${x.nome} (${x.fone})\n  escreveu: "${(x.disse || '').slice(0, 200)}"`).join('\n')}` : ''}` });
+    text: `Limpeza de hoje (${dia}) das respostas às campanhas de WhatsApp:\n\n${linhas}\n\nQuem mostrou interesse, mandou mensagem automática ou já foi respondido por você continua no CRM.${susp.length ? `\n\nSUSPEITOS que vieram do anúncio (inglês/golpe/nada a ver, disse que não, não entendeu ou só respondeu ok). Não apaguei: estão na aba "⚠ Suspeitos" das conversas para você conferir e excluir:\n\n${susp.map((x) => `• ${x.nome} (${x.fone})\n  escreveu: "${(x.disse || '').slice(0, 200)}"`).join('\n')}` : ''}` });
 }
