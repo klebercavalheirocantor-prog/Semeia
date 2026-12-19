@@ -126,7 +126,7 @@ async function execNode(node, io) {
       const turns = (io.vars.ai_turns ||= {});
       turns[node.id] = (turns[node.id] || 0) + 1;
       const sent = io.vars.models || [];
-      const r = await aiAgent(await io.history(), { items: d.items || [], contactName: io.firstName, brandId: io.brandId, sent, ad: io.vars.ad, fone: io.fone });
+      const r = await aiAgent(await io.history(), { items: d.items || [], contactName: io.firstName, brandId: io.brandId, sent, ad: io.vars.ad, fone: io.fone, triagem: d.modo === 'triagem' });
       const hits = (d.items || []).filter((it) => r.tables.includes(it.name) && !sent.includes(it.name)).slice(0, 2);
       if (hits.length) {
         for (const [i, h] of hits.entries()) await io.send(i === hits.length - 1 ? r.reply : '', [], h.file_id);
