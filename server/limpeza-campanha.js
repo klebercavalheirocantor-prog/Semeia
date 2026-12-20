@@ -87,12 +87,12 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
     }
     if (!textos.length) continue;
     const tipo = await classificador(textos, r.brand_id || 1, r.address).catch(() => 'OUTRO');
-    if (!['NAO', 'NAO_ENTENDEU', 'LIXO'].includes(tipo)) { if (simular) relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: `fica (${tipo})` }); continue; }
+    if (!['NAO', 'NAO_ENTENDEU', 'LIXO', 'AUTOMATICA'].includes(tipo)) { if (simular) relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: `fica (${tipo})` }); continue; }
     if (!simular) {
       if (channel) await removeAgendaWeb(channel, r.address).catch(() => false);
       apagarDoCrm(r.contact_id);
     }
-    relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: { NAO: 'disse que não', NAO_ENTENDEU: 'não entendeu do que se trata', LIXO: 'inglês/golpe/nada a ver' }[tipo] + ': apagado do CRM e da agenda' });
+    relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: { NAO: 'disse que não', NAO_ENTENDEU: 'não entendeu do que se trata', LIXO: 'inglês/golpe/nada a ver', AUTOMATICA: 'só mensagem automática de empresa' }[tipo] + ': apagado do CRM e da agenda' });
   }
   if (!simular) setSetting('limpeza_campanha_feitos', [...feitos].slice(-5000));
   return relatorio;

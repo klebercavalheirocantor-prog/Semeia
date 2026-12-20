@@ -1,7 +1,7 @@
 // Campanhas: escolhe o público por etiqueta e envia um por um, no ritmo e no horário definidos.
 // Proteções: só modelo aprovado (WhatsApp), pula quem pediu para sair, quem recebeu campanha há pouco
 // e quem não tem telefone/e-mail; pausa sozinha depois de 5 falhas seguidas.
-import { one, all, run, now, tx } from './db.js';
+import { one, all, run, now, tx, getSetting } from './db.js';
 import { emit } from './bus.js';
 import { httpError, isOptedOut, setOptOut, brandKey } from './crm.js';
 import { sendTemplateTo, sendEmail, fillVars, sendWebTo } from './outbound.js';
@@ -112,12 +112,22 @@ function startOfLocalDay(ms) {
   return ms - ((Number(p.hour) * 60 + Number(p.minute)) * 60 + Number(p.second)) * 1000 - d.getMilliseconds();
 }
 
+// Dias sem disparo de WhatsApp (pedido de 20/12): domingo e feriados. Configurável no ajuste "dias_sem_campanha".
+const PARADOS = { semana: [0], datas: ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'] };
+export function diaParado(t) {
+  const { semana = [], datas = [] } = getSetting('dias_sem_campanha', PARADOS) || {};
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+  const sem = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(t));
+  return semana.includes(sem) || datas.includes(dia);
+}
+
 // Envia UMA mensagem da campanha, se for a hora. Devolve o que fez (para testes e registro).
 const BOOT = Date.now();
 export async function stepCampaign(camp, t = now()) {
   if (camp.status !== 'running' || camp.next_at > t) return 'wait';
   const h = localHour(t);
   if (h < camp.window_start || h >= camp.window_end) return 'outside_window';
+  if (camp.channel === 'whatsapp' && diaParado(t)) return 'outside_window';
   const today = one("select count(*) n from campaign_recipients where campaign_id = ? and sent_at >= ? and status in ('sent','replied','optout')", camp.id, startOfLocalDay(t)).n;
   if (today >= camp.daily_cap) return 'daily_cap';
   const r = one("select * from campaign_recipients where campaign_id = ? and status = 'queued' order by id limit 1", camp.id);
