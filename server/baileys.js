@@ -7,6 +7,10 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 
 // Registro do Baileys: só avisos e erros, numa linha curta e no máximo 1 igual por minuto (o padrão despejava centenas por segundo).
+// Mensagem de voz sem o desenho da onda: o iPhone mostra "não foi possível baixar". O Baileys só calcula a onda com um pacote extra
+// (audio-decode) que não temos; uma onda fixa basta para o WhatsApp tratar como áudio gravado.
+const ONDA = Uint8Array.from({ length: 64 }, (_, i) => Math.round(35 + 30 * Math.abs(Math.sin(i / 3)) + 15 * Math.abs(Math.sin(i * 1.7))));
+
 const lastLog = new Map();
 function short(args) {
   const parts = [];
@@ -326,7 +330,7 @@ export class Client extends EventEmitter {
       const caption = opts.caption || undefined;
       payload = mime.startsWith('image/') ? { image: buf, caption, mimetype: mime }
         : mime.startsWith('video/') ? { video: buf, caption, mimetype: mime }
-          : mime.startsWith('audio/') ? (opts.sendAudioAsVoice ? { audio: buf, mimetype: 'audio/ogg; codecs=opus', ptt: true } : { audio: buf, mimetype: mime })
+          : mime.startsWith('audio/') ? (opts.sendAudioAsVoice ? { audio: buf, mimetype: 'audio/ogg; codecs=opus', ptt: true, waveform: ONDA } : { audio: buf, mimetype: mime })
             : { document: buf, mimetype: mime, fileName: content.filename || 'arquivo', caption };
     } else payload = { text: String(content ?? '') };
     const m = await this.sock.sendMessage(jid, payload);
