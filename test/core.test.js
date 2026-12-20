@@ -12,6 +12,7 @@ const { app } = await import('../server/app.js');
 const { normPhone } = await import('../server/crm.js');
 const { setSetting, getSetting, one, run, all } = await import('../server/db.js');
 setSetting('perfil', 'agrovox'); // estes testes são o Semeia da AgroVox (tabelas, prefixo "Agro N", respostas prontas)
+setSetting('dias_sem_campanha', { semana: [], datas: [] }); // os testes disparam em qualquer dia (domingo/feriado têm teste próprio)
 
 // Finge a Graph API da Meta; o resto passa direto.
 const realFetch = globalThis.fetch;
