@@ -1108,6 +1108,14 @@ async function refazerAgenda(rows, todos, forcar = false) {
   if (renomeados) emit('contact', {});
   return { contatos: vistos.size, renomeados, agenda };
 }
+// Dias sem disparo de WhatsApp: { semana: [0], datas: ['2026-12-31'] } (domingo = 0).
+app.post('/api/admin/dias-sem-campanha', (req, res) => {
+  admin(req);
+  const { semana = [], datas = [] } = req.body || {};
+  if (!Array.isArray(semana) || !Array.isArray(datas) || !semana.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) || !datas.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) throw httpError(400, 'Formato inválido');
+  setSetting('dias_sem_campanha', { semana, datas });
+  res.json({ semana, datas });
+});
 app.post('/api/admin/agenda-anuncios', async (req, res) => {
   admin(req);
   const todos = req.body?.todos === true;

@@ -1602,3 +1602,20 @@ test('marca de outro ramo (ex.: KC First Class ao lado da AgroVox) não herda an
   assert.equal(me.brand, id);
   assert.equal(me.ai.has_key, !!getSetting('ai', {}).api_key); // a chave da marca principal vale para a nova
 });
+
+test('campanha: fila segue a ordem das etiquetas; dias sem campanha ajustáveis', async () => {
+  const csv = `nome,telefone,email,tags
+Zeca Ordem,,zeca@ordem.com,Ordem B
+Yara Ordem,,yara@ordem.com,Ordem A
+Xavi Ordem,,xavi@ordem.com,Ordem B
+`;
+  await realFetch(base + '/api/import/contacts', { method: 'POST', headers: { 'x-crm': '1', cookie: jar.admin, 'x-filename': 'o.csv' }, body: csv });
+  const id = (await call('admin', 'POST', '/api/campaigns', { name: 'Ordem', channel: 'email', tags: ['Ordem A', 'Ordem B'], subject: 'Oi', body: 'Oi', window_start: 0, window_end: 24, skip_recent_days: 0 })).body.id;
+  await call('admin', 'POST', `/api/campaigns/${id}/start`);
+  const fila = all('select ct.name from campaign_recipients r join contacts ct on ct.id = r.contact_id where r.campaign_id = ? order by r.id', id).map((r) => r.name);
+  assert.equal(fila[0], 'Yara Ordem');
+  assert.equal(fila.length, 3);
+  assert.equal((await call('admin', 'POST', '/api/admin/dias-sem-campanha', { semana: [0], datas: ['2026-12-31'] })).status, 200);
+  assert.equal((await call('admin', 'POST', '/api/admin/dias-sem-campanha', { datas: ['31/12'] })).status, 400);
+  await call('admin', 'POST', '/api/admin/dias-sem-campanha', { semana: [], datas: [] });
+});

@@ -89,8 +89,11 @@ export function startCampaign(id) {
   tx(() => {
     if (camp.status === 'draft') {
       const { sql, p } = audienceWhere(camp);
+      // Fila na ordem das etiquetas escolhidas: quem tem a 1ª etiqueta sai primeiro, depois a 2ª... (pedido de 24/12).
+      const tags = JSON.parse(camp.tags || '[]');
+      const ordem = tags.length > 1 ? `(select min(case t.name ${tags.map((_, i) => `when ? then ${i}`).join(' ')} end) from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = c.id),` : '';
       run(`insert or ignore into campaign_recipients(campaign_id, contact_id, address)
-        select ?, c.id, ${camp.channel === 'email' ? EMAIL_SQL : PHONE_SQL} from contacts c where ${sql}`, id, ...p);
+        select ?, c.id, ${camp.channel === 'email' ? EMAIL_SQL : PHONE_SQL} from contacts c where ${sql} order by ${ordem} c.id`, id, ...p, ...(ordem ? tags : []));
       if (!one('select 1 from campaign_recipients where campaign_id = ? limit 1', id)) throw httpError(400, 'Nenhum contato no público escolhido');
     }
     run("update campaigns set status = 'running', pause_reason = null, next_at = 0, started_at = coalesce(started_at, ?), updated_at = ? where id = ?", now(), now(), id);
