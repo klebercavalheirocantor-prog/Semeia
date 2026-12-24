@@ -57,6 +57,13 @@ export function apagarDoCrm(contactId) {
 
 // simular: só diz o que faria (não apaga, não tira da agenda e não marca como visto).
 // dias: até quantos dias atrás olhar (padrão 2). rever: olha de novo quem já foi visto (para aplicar uma regra nova ao passado).
+// Só lista fria (Produtor/Pecuária) ou quem veio do anúncio pode ser apagado pela limpeza; quem é da agenda Agro ou do Atualize, nunca.
+const FRIAS_OU_ANUNCIO = ['Produtor MT', 'Produtor GO', 'Produtor MS', 'Pecuária MS', 'Veio do anúncio'];
+const PROTEGIDOS = ['Agro', 'Atualize'];
+export function apagavel(contactId) {
+  const tags = all("select t.name from entity_tags et join tags t on t.id = et.tag_id where et.entity = 'contact' and et.entity_id = ?", contactId).map((t) => t.name);
+  return tags.some((t) => FRIAS_OU_ANUNCIO.includes(t)) && !tags.some((t) => PROTEGIDOS.includes(t));
+}
 export async function limpezaCampanhas({ agora = now(), classificador = classificar, simular = false, dias = 2, rever = false } = {}) {
   const feitos = new Set(getSetting('limpeza_campanha_feitos', []));
   const rows = all(`select cr.id, cr.contact_id, cr.address, cr.status, cr.sent_at, c.wa_channel_id, c.brand_id, ct.name
@@ -86,6 +93,7 @@ export async function limpezaCampanhas({ agora = now(), classificador = classifi
       continue;
     }
     if (!textos.length) continue;
+    if (!apagavel(r.contact_id)) continue; // contato seu (agenda Agro, Atualize, particular): nunca é apagado sozinho (pedido de 24/12)
     const tipo = await classificador(textos, r.brand_id || 1, r.address).catch(() => 'OUTRO');
     if (!['NAO', 'NAO_ENTENDEU', 'LIXO', 'AUTOMATICA'].includes(tipo)) { if (simular) relatorio.push({ nome: r.name, fone: r.address, disse: textos.join(' / '), acao: `fica (${tipo})` }); continue; }
     if (!simular) {
