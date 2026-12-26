@@ -228,7 +228,9 @@ app.get('/api/stream', (req, res) => subscribe(req, res));
 // Grupo do canal para o filtro rápido das conversas: e-mail, espanhol (Paraguai/Argentina), EUA (inglês) ou Brasil.
 function channelGroup(c) {
   if (c.kind === 'email') return 'email';
-  const to = JSON.parse(c.config || '{}').translate_to;
+  const cfg = JSON.parse(c.config || '{}');
+  if (cfg.aba_propria) return `c${c.id}`; // número com aba própria nas conversas (ex.: número em aquecimento)
+  const to = cfg.translate_to;
   return to === 'es' ? 'es' : to === 'en' ? 'en' : 'br';
 }
 function channelsPublic(brandId) {
@@ -1429,6 +1431,7 @@ app.post('/api/waweb/:id/options', async (req, res) => {
     if (!['', 'es', 'en'].includes(b.translate_to)) throw httpError(400, 'Idioma inválido');
     cfg.translate_to = b.translate_to || undefined;
   }
+  if (b.aba_propria !== undefined) cfg.aba_propria = b.aba_propria ? true : undefined;
   const newEngine = b.engine !== undefined && b.engine !== engineOf(ch);
   if (newEngine) {
     if (!ENGINES.includes(b.engine)) throw httpError(400, 'Motor inválido');

@@ -109,7 +109,8 @@ export function InboxPage({ id, query }) {
   const [filter, setFilter] = useState(query.f || 'open');
   const [via, setVia] = useState(() => { try { return sessionStorage.getItem('semeia-via') || ''; } catch { return ''; } });
   const pickVia = (v) => { setVia(v); try { sessionStorage.setItem('semeia-via', v); } catch {} };
-  const vias = VIA.filter(([k]) => B().channels.some((c) => c.group === k && c.status !== 'disabled'));
+  const vias = [...VIA.filter(([k]) => B().channels.some((c) => c.group === k && c.status !== 'disabled')),
+    ...B().channels.filter((c) => /^c\d+$/.test(c.group) && c.status !== 'disabled').map((c) => [c.group, `📱 ${c.name}`])];
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
   const { data, error, reload } = useData(() => api(`/conversations?filter=${filter}${via ? `&via=${via}` : ''}${dq ? `&q=${encodeURIComponent(dq)}` : ''}`), [filter, via, dq], ['message', 'lead']);

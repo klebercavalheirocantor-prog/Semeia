@@ -1449,6 +1449,13 @@ test('filtro rápido das conversas por número: Brasil, espanhol, e-mail', async
   const br = (await call('admin', 'GET', '/api/conversations?via=br')).body;
   assert.ok(br.length >= 1 && br.every((c) => c.channel_name !== 'Paraguai' && c.channel !== 'email'));
   assert.deepEqual((await call('admin', 'GET', '/api/conversations?via=en')).body, []); // ainda sem número dos EUA
+  // número com aba própria (ex.: em aquecimento): sai do "Brasil" e ganha filtro só dele
+  const aq = mk('Aquecimento', 'web-via-aq', { mode: 'web', aba_propria: true });
+  run("insert into conversations(channel_id, contact_id, external_id, last_message_at, created_at) values(?, ?, 'via-aq-1', ?, ?)", aq, contact, Date.now(), Date.now());
+  assert.equal((await call('admin', 'GET', '/api/me')).body.channels.find((c) => c.id === aq).group, `c${aq}`);
+  const soAq = (await call('admin', 'GET', `/api/conversations?via=c${aq}`)).body;
+  assert.ok(soAq.length === 1 && soAq[0].channel_name === 'Aquecimento');
+  assert.ok((await call('admin', 'GET', '/api/conversations?via=br')).body.every((c) => c.channel_name !== 'Aquecimento'));
 });
 
 test('respostas prontas com a tabela do número e "Traduzir para português" na mensagem do cliente', async () => {
