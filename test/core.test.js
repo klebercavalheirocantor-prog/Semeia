@@ -1552,7 +1552,7 @@ test('áudio do cliente: transcreve sozinho pela Groq e traduz para português; 
   }
 });
 
-test('lida no celular fica lida no CRM; lida no CRM (ou "marcar todas") fica lida no celular', async () => {
+test('lida no celular fica lida no CRM; abrir no CRM não marca no celular; "marcar todas" marca', async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const ch = (await call('admin', 'POST', '/api/waweb', { novo: true, name: 'Leitura (teste)' })).body;
   await wait(20);
@@ -1578,8 +1578,7 @@ test('lida no celular fica lida no CRM; lida no CRM (ou "marcar todas") fica lid
   await call('admin', 'PATCH', `/api/conversations/${conv().id}`, { read: true });
   await wait(30);
   assert.equal(conv().unread, 0);
-  assert.equal(marked.length, 1);
-  assert.deepEqual(marked[0].slice(1), ['lr-2', 'lr-3']);
+  assert.equal(marked.length, 0, 'abrir no CRM não marca como lida no celular');
   // "marcar todas como lidas"
   cli.emit('message', msg('lr-4', 'Alô?'));
   await wait(30); await flush();
@@ -1587,8 +1586,8 @@ test('lida no celular fica lida no CRM; lida no CRM (ou "marcar todas") fica lid
   const r = await call('admin', 'POST', '/api/conversations/read-all', {});
   assert.ok(r.body.count >= 1);
   assert.equal(conv().unread, 0);
-  for (let i = 0; i < 100 && marked.length < 2; i++) await wait(30); // as outras conversas da lista vão antes
-  assert.deepEqual(marked.at(-1).slice(1), ['lr-4']);
+  for (let i = 0; i < 100 && marked.length < 1; i++) await wait(30); // as outras conversas da lista vão antes
+  assert.deepEqual(marked.at(-1).slice(1), ['lr-2', 'lr-3', 'lr-4']);
   run("update channels set status = 'disabled' where id = ?", ch.id);
 });
 

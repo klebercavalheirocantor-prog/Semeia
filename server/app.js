@@ -1300,7 +1300,7 @@ app.post('/api/conversations/read-all', (req, res) => {
 app.patch('/api/conversations/:id', (req, res) => {
   const c = loadConv(req, Number(req.params.id));
   const b = req.body || {};
-  if (b.read) { run('update conversations set unread = 0 where id = ?', c.id); readOnPhone([c]); }
+  if (b.read) run('update conversations set unread = 0 where id = ?', c.id); // abrir no CRM não marca lida no celular (pedido de 25/12)
   if (b.status === 'closed') run("update conversations set status = 'closed', unread = 0 where id = ?", c.id);
   if (b.status === 'open' && c.status === 'closed') {
     if (one("select 1 from conversations where channel_id = ? and external_id = ? and status = 'open'", c.channel_id, c.external_id)) throw httpError(409, 'Já existe uma conversa aberta com este cliente');
