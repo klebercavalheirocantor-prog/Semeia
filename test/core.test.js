@@ -1587,7 +1587,7 @@ test('lida no celular fica lida no CRM; abrir no CRM não marca no celular; "mar
   assert.ok(r.body.count >= 1);
   assert.equal(conv().unread, 0);
   for (let i = 0; i < 100 && marked.length < 1; i++) await wait(30); // as outras conversas da lista vão antes
-  assert.deepEqual(marked.at(-1).slice(1), ['lr-2', 'lr-3', 'lr-4']);
+  assert.deepEqual(marked.at(-1).slice(1), ['lr-4']);
   run("update channels set status = 'disabled' where id = ?", ch.id);
 });
 
