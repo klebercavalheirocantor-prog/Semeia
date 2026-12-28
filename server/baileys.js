@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
+import { audioParaIphone } from './opus-ptt.js';
 
 // Registro do Baileys: só avisos e erros, numa linha curta e no máximo 1 igual por minuto (o padrão despejava centenas por segundo).
 // Mensagem de voz sem o desenho da onda: o iPhone mostra "não foi possível baixar". O Baileys só calcula a onda com um pacote extra
@@ -325,8 +326,9 @@ export class Client extends EventEmitter {
     const jid = toS(chatId);
     let payload;
     if (content && typeof content === 'object' && content.data && content.mimetype) {
-      const buf = Buffer.from(content.data, 'base64');
       const mime = content.mimetype;
+      let buf = Buffer.from(content.data, 'base64');
+      if (mime.startsWith('audio/ogg')) buf = audioParaIphone(buf); // iPhone não baixava áudio enviado pelo CRM (28/12)
       const caption = opts.caption || undefined;
       payload = mime.startsWith('image/') ? { image: buf, caption, mimetype: mime }
         : mime.startsWith('video/') ? { video: buf, caption, mimetype: mime }

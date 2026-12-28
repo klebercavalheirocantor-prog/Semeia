@@ -268,7 +268,7 @@ export async function sendWeb(channel, to, { text = '', file, buttons } = {}) {
   if (file) {
     const L = await loadLib(engineOf(channel));
     // Áudio OGG (gravado no Fechaê) vai como mensagem de voz, com a bolinha de "gravado na hora".
-    const voice = file.mime === 'audio/ogg';
+    const voice = String(file.mime).startsWith('audio/ogg'); // inclui o gravado no navegador ("audio/ogg; codecs=opus")
     m = await s.client.sendMessage(chatId, new L.MessageMedia(file.mime, Buffer.from(file.buf).toString('base64'), file.name), { ...(text && !voice ? { caption: text } : {}), ...(voice ? { sendAudioAsVoice: true } : {}) });
   } else m = await s.client.sendMessage(chatId, text);
   return { id: m?.id?._serialized || null, wa_id: chatId.endsWith('@c.us') ? chatId.split('@')[0] : chatId };
